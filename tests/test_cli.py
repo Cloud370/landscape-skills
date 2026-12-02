@@ -41,6 +41,7 @@ SPEC = {
         "/login": {"post": {"operationId": "login_handler", "requestBody": REQUEST}},
         "/redirect": {"get": {"operationId": "redirect"}},
         "/dns/status": {"get": {"operationId": "get_dns_service_status"}},
+        "/dns/upstreams": {"get": {"operationId": "get_dns_upstreams"}},
         "/lan/devices": {"get": {"operationId": "get_lan_devices"}},
         "/wan/links": {"get": {"operationId": "list_wan_links"}},
         "/wan/status": {"get": {"operationId": "get_all_wan_link_status"}},
@@ -78,10 +79,16 @@ class Router(BaseHTTPRequestHandler):
             self.respond(200, b"\x00\xff")
         elif self.path == "/router/dns/status":
             self.respond(200, b'{"data":{"t":"failed"}}')
+        elif self.path == "/router/dns/upstreams":
+            data = [{"id": "lab-upstream", "name": "日常 DNS", "mode": {"t": "https", "http_endpoint": "/dns-query"}}]
+            self.respond(200, json.dumps({"data": data}).encode())
+        elif self.path == "/router/dns/flows":
+            self.respond(200, b'{"data":[{"flow_id":7,"phase":"running","revision":42}]}')
         elif self.path == "/router/dns/bad-status":
             self.respond(200, b'{"data":[]}')
         elif self.path == "/router/lan/devices":
-            data = [{"display_name": "书房电脑", "ipv4": {"ip": "192.0.2.10"}, "online": True},
+            data = [{"entry_id": "entry-a", "device_id": "binding-a", "display_name": "书房电脑",
+                     "ipv4": {"ip": "192.0.2.10"}, "online": True},
                     {"display_name": "客厅", "online": False, "ipv6_addrs": [{"ip": "2001:db8::8"}]}]
             self.respond(200, json.dumps({"data": data}).encode())
         elif self.path == "/router/wan/links" and self.headers.get("Authorization") == "Bearer fixture":
@@ -97,7 +104,7 @@ class Router(BaseHTTPRequestHandler):
             self.respond(200, json.dumps({"data": WIFI_CONFIG}).encode())
         elif self.path == "/router/routing/status":
             data = {"ipv4_wan": [{"owner": {"Link": WAN2}, "health": "unhealthy",
-                                  "info": {"iface_name": "wan2", "iface_ip": "198.51.101.2",
+                                  "info": {"iface_name": "wan2", "ifindex": 7, "iface_ip": "198.51.101.2",
                                                                   "gateway_ip": "198.51.101.1", "default_route": True}},
                                  {"owner": {"Link": WAN1}, "info": {"iface_name": "wan1", "default_route": False}}],
                     "ipv6_wan": []}
@@ -158,7 +165,7 @@ class CLI(unittest.TestCase):
                 source = Path(root) / "openapi.json"
                 source.write_bytes(self.run_cli(cli, "spec").stdout)
                 info = json.loads(self.run_cli(cli, "--spec", source, "info").stdout)
-                self.assertEqual(info, {"version": "0.26.fixture", "openapi": "3.1.0", "operations": 14})
+                self.assertEqual(info, {"version": "0.26.fixture", "openapi": "3.1.0", "operations": 15})
                 search = json.loads(self.run_cli(cli, "--spec", source, "search", "LAN Devices").stdout)
                 self.assertEqual(search["version"], "0.26.fixture")
                 self.assertEqual([item["operationId"] for item in search["operations"]], ["change_device"])
@@ -186,7 +193,7 @@ class CLI(unittest.TestCase):
                 extra = self.run_cli(cli, "inspect", "lan", "dns")
                 self.assertNotEqual(extra.returncode, 0)
                 listing = self.run_cli(cli, "search")
-                self.assertEqual(len(json.loads(listing.stdout)["operations"]), 14)
+                self.assertEqual(len(json.loads(listing.stdout)["operations"]), 15)
 
     def test_batch_describe_shares_references_and_loads_spec_once(self):
         for cli in CLIENTS:
@@ -349,6 +356,23 @@ class CLI(unittest.TestCase):
                 self.assertEqual((data["total"], data["online"]), (2, 1))
                 self.assertEqual([(row["name"], row["ipv4"], row["ipv6"], row["online"]) for row in data["devices"]],
                                  [("书房电脑", "192.0.2.10", [], True), ("客厅", None, ["2001:db8::8"], False)])
+                self.assertEqual([(row["entry_id"], row["device_id"]) for row in data["devices"]],
+                                 [("entry-a", "binding-a"), (None, None)])
+
+    def test_dns_inspection_summarizes_configuration_and_available_runtime(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = Path(root) / "with-flow-status.json"
+            paths = {**SPEC["paths"], "/dns/flows": {"get": {"operationId": "get_dns_flow_statuses"}}}
+            source.write_text(json.dumps({**SPEC, "paths": paths}))
+            for cli in CLIENTS:
+                with self.subTest(runtime=cli[0]):
+                    plain = json.loads(self.run_cli(cli, "inspect", "dns").stdout)["checks"]
+                    self.assertEqual(plain["get_dns_upstreams"], {"status": "ok", "data": {"total": 1, "upstreams": [
+                        {"id": "lab-upstream", "name": "日常 DNS", "protocol": "https"}]}})
+                    self.assertEqual(plain["get_dns_flow_statuses"], {"status": "unavailable"})
+                    current = json.loads(self.run_cli(cli, "--spec", source, "inspect", "dns").stdout)["checks"]
+                    self.assertEqual(current["get_dns_flow_statuses"], {"status": "ok", "data": [
+                        {"flow_id": 7, "state": "running"}]})
 
     def test_invalid_credentials_are_not_echoed(self):
         invalid = "fixture-first-line\nfixture-second-line"
@@ -396,7 +420,7 @@ class CLI(unittest.TestCase):
                 self.assertEqual({links[link_id]: state["state"] for link_id, state in states.items()},
                                  {"宽带一": "failed", "宽带二": "running"})
                 self.assertEqual(wan["get_routing_status"], {"status": "ok", "data": {
-                    "ipv4_wan": [{"owner": {"Link": WAN2}, "iface": "wan2", "address": "198.51.101.2",
+                    "ipv4_wan": [{"owner": {"Link": WAN2}, "iface": "wan2", "ifindex": 7, "address": "198.51.101.2",
                                   "gateway": "198.51.101.1", "health": "unhealthy"}],
                     "ipv6_wan": []}})
                 unauthed = json.loads(self.run_cli(cli, "inspect", "wan", authenticated=False).stdout)["checks"]

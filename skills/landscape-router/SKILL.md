@@ -29,7 +29,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 | 用户常怎么说 | 先对应到什么 | 还要一起看什么 |
 | --- | --- | --- |
 | 网口、网线、内网口、外网口 | 网卡或接口（Interface），以及 LAN/WAN 的分工 | LAN 可能用网桥连几个口。WAN Link 是线路和接入方式的配置，一条线路可能使用 VLAN 或 PPPoE。 |
-| 宽带、拨号、运营商、第二条线路 | WAN Link、DHCP 客户端、PPPoE、静态地址、上游网关 | 看该线路实际拿到的地址、默认路由和健康状态。链路亮灯和 PPPoE 已连接都只是中间状态。 |
+| 宽带、拨号、运营商、第二条线路 | WAN Link、DHCP 客户端、PPPoE、静态地址、上游网关 | 分别确认会话、已获取的地址、默认路由和健康状态。线路有没有承载这次访问，需要对应连接的证据。 |
 | Wi-Fi 连上了、电脑拿不到地址、固定 IP | LAN、DHCPv4、设备列表（LAN Devices），固定分配看「设备绑定」（Enrolled Devices） | 终端连上 Wi-Fi 后通常再通过 DHCP 拿地址、网关和 DNS。设备列表可能保留最近观测值。确认当前地址以终端为准，再和租约、设备绑定对照。 |
 | 换 DNS、解析错了、某个域名打不开 | 客户端实际选用的 DNS、DNS 上游（Upstream）、DNS 规则和重定向 | 域名可能在不同 Flow 得到不同答案。还要看客户端有没有绕过路由器 DNS，以及拿到地址之后的实际连通性。 |
 | 流、分流、某台设备走某条线路 | Landscape 的 Flow 是一组作用于同类流量的配置，用 `flow_id` 关联入口匹配、DNS/目的 IP 规则和出口 | 设备可按源 IP 或 MAC 命中 Flow，IPv4 和 IPv6 可能不同。出口可能是 WAN Link 或容器。用户说「一条连接」时，结合语境区分它和 Flow 配置。 |
@@ -100,7 +100,7 @@ node scripts/landscape-api.mjs describe trace_flow_match --request-only
 python3 scripts/landscape-api.py call get_lan_devices
 ```
 
-- `inspect lan|dns|wan` 提供状态摘要并标注来源操作。用 `inspect lan --match TEXT` 筛选设备。查看 WAN 时，用 WAN Link ID 对照会话和路由。具体接口按实例 OpenAPI 查。
+- `inspect lan|dns|wan` 提供摘要并标注来源操作。用 `inspect lan --match TEXT` 筛选设备并查看绑定 ID。`inspect dns` 汇总服务、上游和本版可用的 Flow DNS 状态。查看 WAN 时用 WAN Link ID 对照会话和路由。具体接口按实例 OpenAPI 查。
 - `info` 确认规范版本，`search 词 ...` 批量找接口，词组以引号包起来。用 `describe OPERATION_ID ... --request-only` 查几个接口的参数和请求体。
 - `call OPERATION_ID` 用 `--path KEY=VALUE` 和 `--query KEY=VALUE` 传参，支持重复。JSON 用 `--json` 或 `--body FILE`。响应可能含凭据时用 `--output FILE`。超时或结果不明时先回读。
 - 可用 `python3 scripts/landscape-api.py spec > landscape-openapi.json` 或用 curl、wget 下载实例的 `/api/docs`，后续通过 `--spec FILE` 复用。已确认发布版时，亦可从对应的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取 `openapi.json`。

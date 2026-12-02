@@ -23,7 +23,7 @@ PRIVATE_RESPONSES = {
 }
 CHECKS = {
     "lan": ("get_lan_devices",),
-    "dns": ("get_dns_service_status",),
+    "dns": ("get_dns_service_status", "get_dns_upstreams", "get_dns_flow_statuses"),
     "wan": ("get_all_wan_link_status", "get_routing_status", "list_wan_links"),
 }
 
@@ -305,12 +305,20 @@ def inspect_data(operation, data, match):
                 for link in data[family]) for family in families):
             raise ValueError("invalid_data")
         return {family: [{"owner": link.get("owner"), "iface": link["info"].get("iface_name"),
+                          "ifindex": link["info"].get("ifindex"),
                           "address": link["info"].get("iface_ip"),
                           "gateway": link["info"].get("gateway_ip"), "health": link.get("health")}
                          for link in data[family] if link["info"].get("default_route") is True]
                 for family in families}
     if not record_list(data):
         raise ValueError("invalid_data")
+    if operation == "get_dns_upstreams":
+        if any(not isinstance(upstream.get("mode"), dict) for upstream in data):
+            raise ValueError("invalid_data")
+        return {"total": len(data), "upstreams": [{"id": upstream.get("id"), "name": upstream.get("name"),
+                                                   "protocol": upstream["mode"].get("t")} for upstream in data]}
+    if operation == "get_dns_flow_statuses":
+        return [{"flow_id": status.get("flow_id"), "state": status.get("phase")} for status in data]
     if operation == "list_wan_links":
         for link in data:
             kind, v4 = link.get("kind"), link.get("v4")
@@ -325,7 +333,8 @@ def inspect_data(operation, data, match):
     if any(not record_list(device.get("ipv6_addrs", [])) or (
             device.get("ipv4") is not None and not isinstance(device["ipv4"], dict)) for device in data):
         raise ValueError("invalid_data")
-    devices = [{"name": device.get("display_name"), "hostname": device.get("hostname"),
+    devices = [{"entry_id": device.get("entry_id"), "device_id": device.get("device_id"),
+                "name": device.get("display_name"), "hostname": device.get("hostname"),
                 "iface": device.get("iface_name"), "mac": device.get("mac"),
                 "ipv4": (device.get("ipv4") or {}).get("ip"), "online": device.get("online"),
                 "ipv6": [entry["ip"] for entry in device.get("ipv6_addrs", []) if isinstance(entry.get("ip"), str)]}

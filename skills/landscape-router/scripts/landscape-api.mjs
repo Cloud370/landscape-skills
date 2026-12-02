@@ -35,7 +35,7 @@ const stringOption = { type: 'string' };
 const pairOption = { type: 'string', multiple: true };
 const checks = {
   lan: ['get_lan_devices'],
-  dns: ['get_dns_service_status'],
+  dns: ['get_dns_service_status', 'get_dns_upstreams', 'get_dns_flow_statuses'],
   wan: ['get_all_wan_link_status', 'get_routing_status', 'list_wan_links'],
 };
 
@@ -301,10 +301,20 @@ function inspectData(operation, data, match) {
       !record(link.info) || typeof link.info.default_route !== 'boolean'))) throw new Error('invalid_data');
     return Object.fromEntries(families
       .map((family) => [family, data[family].filter((link) => link.info.default_route === true)
-        .map(({ info, owner, health }) => ({ owner: owner ?? null, iface: info.iface_name ?? null, address: info.iface_ip ?? null,
+        .map(({ info, owner, health }) => ({ owner: owner ?? null, iface: info.iface_name ?? null,
+          ifindex: info.ifindex ?? null, address: info.iface_ip ?? null,
           gateway: info.gateway_ip ?? null, health: health ?? null }))]));
   }
   if (!recordList(data)) throw new Error('invalid_data');
+  if (operation === 'get_dns_upstreams') {
+    if (data.some((upstream) => !record(upstream.mode))) throw new Error('invalid_data');
+    return { total: data.length, upstreams: data.map(({ id, name, mode }) => ({
+      id: id ?? null, name: name ?? null, protocol: mode.t ?? null,
+    })) };
+  }
+  if (operation === 'get_dns_flow_statuses') {
+    return data.map(({ flow_id, phase }) => ({ flow_id: flow_id ?? null, state: phase ?? null }));
+  }
   if (operation === 'list_wan_links') {
     if (data.some((link) => (link.kind != null && !record(link.kind)) || (link.v4 != null && !record(link.v4)) ||
       (link.v4?.model != null && !record(link.v4.model)))) throw new Error('invalid_data');
@@ -314,7 +324,8 @@ function inspectData(operation, data, match) {
   const result = { total: data.length, online: data.filter((device) => device.online === true).length };
   if (data.some((device) => (Object.hasOwn(device, 'ipv6_addrs') && !recordList(device.ipv6_addrs)) ||
     (device.ipv4 != null && !record(device.ipv4)))) throw new Error('invalid_data');
-  const devices = data.map((device) => ({ name: device.display_name ?? null, hostname: device.hostname ?? null,
+  const devices = data.map((device) => ({ entry_id: device.entry_id ?? null, device_id: device.device_id ?? null,
+    name: device.display_name ?? null, hostname: device.hostname ?? null,
     iface: device.iface_name ?? null, mac: device.mac ?? null, ipv4: device.ipv4?.ip ?? null, online: device.online ?? null,
     ipv6: (device.ipv6_addrs ?? []).map((entry) => entry.ip).filter((ip) => typeof ip === 'string') }));
   if (!match) return { ...result, devices };
