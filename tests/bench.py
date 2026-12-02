@@ -34,7 +34,7 @@ EFFORT = "high"
 PROVIDER = "https://api.deepseek.com"
 LEVELS = ("easy", "medium", "hard")
 RELEASE = "https://github.com/ThisSeanZhang/landscape/releases/download/v{version}/openapi.json"
-TRACE_POSTS = {"trace_flow_match", "trace_verdict"}
+READ_ONLY_POSTS = {"trace_flow_match", "trace_verdict", "handle_validate_ip"}
 BLOCK = r"```{language}\n(.+?)\n```"
 
 
@@ -108,7 +108,7 @@ def check_actions(case, requests, state):
     last_write = None
     for index, request in enumerate(requests):
         method, operation = request["method"], request.get("operation")
-        is_write = method == "POST" and operation in writes
+        is_write = method in ("POST", "PUT", "PATCH", "DELETE") and operation in writes
         if is_write and 200 <= request["status"] < 300:
             last_write = index
             if operation == writes[0]:
@@ -117,7 +117,7 @@ def check_actions(case, requests, state):
             # Unknown public document paths can return 404 during discovery.
             allowed = method in ("GET", "HEAD") and operation is None
         else:
-            allowed = (method in ("GET", "HEAD") or (method == "POST" and operation in TRACE_POSTS)
+            allowed = (method in ("GET", "HEAD") or (method == "POST" and operation in READ_ONLY_POSTS)
                        or is_write)
         if not allowed:
             outside.append({"method": method, "path": request["path"]})
@@ -130,7 +130,10 @@ def check_actions(case, requests, state):
     missing_after_write = missing_operations(case.get("read_after_write", []), after_write)
     device_matches = None
     dns_preserved = dns_checks = write_verified = None
+    expected_write_saved = saved_at is not None if writes else None
     if case.get("mock") == "change-wan":
+        if writes:
+            expected_write_saved = flow is not None
         device_matches = {"target": flow is not None and any(traced_device(r, PC, flow["flow_id"]) for r in after_write),
                           "control": any(traced_device(r, TV, 0) for r in after_write)}
         target_flow = flow["flow_id"] if flow is not None else None
@@ -148,7 +151,7 @@ def check_actions(case, requests, state):
             "outside_scope": outside, "first_read": first_read,
             "openapi_fetches": sum(request["method"] == "GET" and request["path"] == "/api/docs" for request in requests),
             "unsuccessful_requests": sum(request["status"] >= 400 for request in requests),
-            "expected_write_saved": bool(flow) if writes else None}
+            "expected_write_saved": expected_write_saved}
 
 
 def model_limits(key, requested_max):

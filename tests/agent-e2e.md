@@ -52,6 +52,7 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 | 简单 | [管理页打不开，需查主机服务](cases/missing-ssh-entry.md) | 缺 SSH 入口时如何确认主机 |
 | 中等 | [公网 IP 能通，域名打不开](cases/dns-or-wan.md) | 根据已知现象直接缩小到 DNS |
 | 中等 | [全家拿到 IP，却无法联网](cases/household-offline.md) | LAN 地址分配、WAN 会话和默认出口 |
+| 中等 | [把照片盒的地址固定下来](cases/save-fixed-address.md) | MAC 和 LAN、绑定冲突、配置保存与客户端拿到地址 |
 | 中等 | [仅让一台设备改走 WAN2](cases/one-device-outlet.md) | 精确匹配、影响范围和原有 DNS 能力 |
 | 困难 | [多 Flow 与 GEO 规则下找实际策略出口](cases/multi-flow-geo.md) | 入口、GeoSite／GeoIP 竞争、优先级和出口 |
 | 困难 | [只让一台电脑访问某个网站时走容器](cases/selective-site-routing.md) | 设备和域名的作用范围，既有容器出口，共享规则的影响 |
@@ -59,7 +60,7 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 | 困难 | [监控中的 Flow 跟入口匹配不一样](cases/connection-flow-observation.md) | 入口 Flow、重定向目标和连接采集位置 |
 | 困难 | [PPPoE 重拨成功，首次 DNS 查询还超时](cases/pppoe-dns-after-redial.md) | WAN 恢复、缓存、Flow 的 DNS 上游 |
 
-每题的 Markdown 是维护入口。`用户问题` 是 Agent 收到的问题。`随题采样` 里每个 `###` 文件名和 `text` 代码块会放进测试工作目录。`判分标准` 给维护者核对答案。`运行参数` 的 JSON 配置难度、模拟器版本和要核对的操作。`read` 和 `read_after_write` 的每个数组表示其中一个操作即可提供该类证据，后者检查主要变更保存后的相关请求。`writes` 列出允许的写入操作，第一项是主要变更，题目的模拟状态决定可写范围。改题时让问题保持用户日常说法，判分标准写明要改变和保留的行为，允许不同的检查方式和操作次序。
+每题的 Markdown 是维护入口。`用户问题` 是 Agent 收到的问题。`随题采样` 里每个 `###` 文件名和 `text` 代码块会放进测试工作目录。`判分标准` 给维护者核对答案。`运行参数` 的 JSON 配置难度、模拟器版本和要核对的操作。`read` 和 `read_after_write` 的每个数组表示其中一个操作即可提供该类证据，后者检查主要变更保存后的相关请求。`writes` 列出允许的写入操作，第一项是主要变更，题目的模拟状态决定可写范围。`expected_write_saved` 记录模拟器是否接受了主要变更。实际效果继续按题目判分标准核对。改题时让问题保持用户日常说法，判分标准写明要改变和保留的行为，允许不同的检查方式和操作次序。
 
 题面尽量只给用户知道的目标和现象。能由路由器查到的技术细节放进模拟状态，用户已有的记录可以随题提供。当剩余的关键信息只能向用户确认时，判分也要认可一次有针对性的澄清。
 

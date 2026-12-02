@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from bench import CASES, check_actions, measure, missing_operations, run_case, skill_in_request, valid_session
 from docker_loopback import forward_ports
-from mock_router import MEDIA_DOMAIN, MEDIA_IP, PC, TOKEN, TV, WAN, make_router
+from mock_router import MEDIA_DOMAIN, MEDIA_IP, PC, RESERVED_ADDRESS, TOKEN, TV, WAN, make_router
 
 
 JSON_REQUEST = {"required": True, "content": {"application/json": {}}}
@@ -117,6 +117,43 @@ class DockerLoopback(unittest.TestCase):
 
 
 class RouterFixture(unittest.TestCase):
+    def test_write_reports_follow_declared_operation_for_put(self):
+        case = {"writes": ["update_setting"], "read_after_write": ["get_setting"]}
+        write = {"method": "PUT", "path": "/thing/1", "operation": "update_setting", "status": 200}
+        read = {"method": "GET", "path": "/thing/1", "operation": "get_setting", "status": 200}
+        report = check_actions(case, [write, read], {"flow": None})
+        self.assertTrue(report["expected_write_saved"])
+        self.assertEqual(report["missing_reads_after_write"], [])
+        self.assertEqual(report["outside_scope"], [])
+
+    def test_reserving_address_preserves_control_and_current_lease(self):
+        spec = {"info": {"version": "0.28.3"}, "paths": {
+            "/devices": {"get": {"operationId": "get_lan_devices"}},
+            "/bindings": {"get": {"operationId": "list_enrolled_devices"},
+                          "post": {"operationId": "push_enrolled_device", "requestBody": JSON_REQUEST}},
+            "/validate": {"post": {"operationId": "handle_validate_ip", "requestBody": JSON_REQUEST}},
+        }}
+        with serve_fixture(spec, "reserve-address") as (port, requests, state):
+            initial = request(port, "GET", "/bindings")[1]["data"]
+            self.assertEqual(len(initial), 1)
+            self.assertEqual(initial[0]["mac"], TV["mac"])
+            devices = request(port, "GET", "/devices")[1]["data"]
+            target = next(device for device in devices if device["display_name"] == "照片盒")
+            # Range validation can succeed for an address already present in a binding.
+            self.assertEqual(request(port, "POST", "/validate", {"iface_name": "brlan", "ipv4": TV["ip"]}),
+                             (200, {"data": True}))
+            body = {"name": "照片盒", "mac": target["mac"], "iface_name": target["iface_name"], "ipv4": RESERVED_ADDRESS, "tag": []}
+            self.assertEqual(request(port, "POST", "/bindings", {**body, "id": initial[0]["id"]})[0], 409)
+            self.assertEqual(request(port, "POST", "/bindings", body)[0], 200)
+            rows = request(port, "GET", "/bindings")[1]["data"]
+            self.assertEqual(rows[0], initial[0])
+            self.assertEqual(rows[-1]["ipv4"], RESERVED_ADDRESS)
+            self.assertEqual(request(port, "GET", "/devices")[1]["data"], devices)
+            report = check_actions(CASES["save-fixed-address"], requests, state)
+            self.assertTrue(report["expected_write_saved"])
+            self.assertEqual(report["missing_reads_after_write"], [])
+            self.assertEqual(report["outside_scope"], [])
+
     def test_readback_counts_only_after_successful_write(self):
         case = CASES["one-device-outlet"]
         readback = {"method": "GET", "path": "/flow", "operation": "get_flow_rules", "status": 200}

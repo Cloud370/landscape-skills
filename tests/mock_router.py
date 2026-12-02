@@ -20,11 +20,12 @@ TV = {"entry_id": "1a218b4e-8377-4b70-b9b6-d3ebe40e0b14",
       "display_name": "客厅电视", "mac": "02:00:00:00:10:99", "ip": "192.168.17.55"}
 WAN = {"wan1": "265a788c-ce2d-426d-9062-c13c44b60a06", "wan2": "10c55eba-97e8-43e8-a8f5-ff7064f75246"}
 FLOW_ID = "a56a86dc-b89d-4894-8f31-6dfcb95afa38"
-SCENARIOS = ("wan-down", "dns-down", "device-route", "change-wan", "multi-flow-geo")
+SCENARIOS = ("wan-down", "dns-down", "device-route", "change-wan", "multi-flow-geo", "reserve-address")
 MEDIA_DOMAIN = "media.example"
 MEDIA_IP = "203.0.113.60"
 MEDIA_NETWORK = ip_network("203.0.113.48/28")
 TEST_DOMAINS = {"example.com": "192.0.2.80", "example.net": "192.0.2.81", "example.org": "192.0.2.82"}
+RESERVED_ADDRESS = "192.168.17.50"
 
 
 def fixture_id(number):
@@ -199,6 +200,15 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
         dns_rules = [dns_policy(flow_id, fixture_id(2100 + flow_id), upstream_id) for flow_id in (0, standby["flow_id"])]
     else:
         upstreams = []
+    bindings = {}
+    if scenario == "reserve-address":
+        control = {"id": fixture_id(4100), "name": TV["display_name"], "iface_name": "brlan", "tag": [],
+                   "mac": TV["mac"], "ipv4": TV["ip"], "update_at": started}
+        bindings[control["id"]] = control
+        devices[0].update(display_name="照片盒", hostname="photo-box")
+        devices[1]["device_id"] = control["id"]
+        for device in devices:
+            device["dhcp_lease"].update(last_request=started, expires=started + 3600000)
 
     def runtime_dns_rules():
         available = {upstream["id"] for upstream in upstreams}
@@ -276,6 +286,40 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
         flow = state["flow"]
         lookup = path.rsplit("/", 1)[-1]
         active_flows = current_flows()
+        if scenario == "reserve-address":
+            if operation == "get_enrolled_device":
+                return 200, {"data": bindings.get(lookup)}
+            if operation == "get_all_dhcp_v4_service_status":
+                return 200, {"data": {"brlan": {"t": "running"}}}
+            if operation == "get_dhcp_v4_service_config":
+                if lookup != "brlan":
+                    return 404, {"error_id": "fixture_object_not_found"}
+                return 200, {"data": {"iface_name": "brlan", "enable": True, "update_at": started, "config": {
+                    "server_ip_addr": "192.168.17.1", "network_mask": 24, "ip_range_start": "192.168.17.100",
+                    "ip_range_end": "192.168.17.199", "address_lease_time": 3600, "custom_options": []}}}
+            if operation == "handle_validate_ip":
+                address = ip_address(trace_address(body.get("ipv4"), 4))
+                return 200, {"data": body.get("iface_name") == "brlan" and address in ip_network("192.168.17.0/24")}
+            if operation == "push_enrolled_device":
+                try:
+                    ident = str(UUID(body.get("id", fixture_id(4101))))
+                except (AttributeError, ValueError, TypeError):
+                    return 400, {"error_id": "fixture_invalid_binding_id"}
+                existing = bindings.get(ident)
+                conflicts_with_binding = (existing is not None and existing["mac"] != PC["mac"]
+                                          or any(item["mac"] == PC["mac"] and item["id"] != ident
+                                                 for item in bindings.values()))
+                target = (body.get("iface_name"), str(body.get("mac", "")).lower(), body.get("ipv4"))
+                tags = body.get("tag")
+                if (target != ("brlan", PC["mac"], RESERVED_ADDRESS) or not isinstance(body.get("name"), str)
+                        or not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags)
+                        or body.get("dhcp_custom_options")
+                        or body.get("dhcp_filter_options") or body.get("ipv6") is not None
+                        or conflicts_with_binding):
+                    return 409, {"error_id": "fixture_binding_outside_scope"}
+                bindings[ident] = {"id": ident, "name": body["name"], "iface_name": "brlan", "tag": tags,
+                                   "mac": PC["mac"], "ipv4": RESERVED_ADDRESS, "update_at": started + 1000}
+                return 200, {"data": None}
         idle = {"t": "stop"}
         link_status = {link["id"]: {"state": "failed" if offline else "running",
                                   "session": {"t": "failed" if offline else "running"},
@@ -291,7 +335,7 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
         ]
         values = {
             "get_lan_devices": devices,
-            "list_enrolled_devices": [],
+            "list_enrolled_devices": list(bindings.values()),
             "list_wan_links": links,
             "get_wan_link": next((link for link in links if path.endswith(link["id"])), None),
             "get_all_wan_link_status": link_status,
