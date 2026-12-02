@@ -35,7 +35,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 - **认证**在查询需要登录时复用 `LANDSCAPE_TOKEN_FILE` 或 `--token-file` 指定的会话。确认入口后，缺会话再问用户已有会话文件的路径。私有 CA 或自签证书可用 `LANDSCAPE_CA_FILE` 或 `--ca`，使用证书覆盖的管理地址。凭据留在原主机。[登录、证书和手工调用](references/transport.md)
 - **主机排查**使用已授权的本机终端或普通 SSH。还缺主机入口时问 SSH 别名或 `user@host`，自定义端口按需给出。从主机用 `ss -ltn`、`ps -eo pid,comm` 查监听和进程，再按实际安装方式查服务和近期日志。从当前环境无法连接时给用户可执行的只读检查。
 
-随包 CLI 支持 Python 3.10+ 和 Node.js 22+，也可用 curl 或 wget。把示例中的 `<Skill 目录>` 换成已加载的 `SKILL.md` 所在目录的绝对路径。Windows 上可用 `python`。用户只想确认版本和功能时，用 `info` 和 `search` 匿名读取实例的 `/api/docs`。用 `describe --request-only` 看操作声明和继承的认证要求。用户要看现网状态时再查实际数据。版本号用于对照发布版和源码。
+随包 CLI 支持 Python 3.8+ 或 Node.js 18.3+，也可用 curl 或 wget。把示例中的 `<Skill 目录>` 换成已加载的 `SKILL.md` 所在目录的绝对路径。Windows 上可用 `python`。用户只想确认版本和功能时，用 `info` 和 `search` 匿名读取实例的 `/api/docs`。用 `describe --request-only` 看操作声明和继承的认证要求。用户要看现网状态时再查实际数据。版本号用于对照发布版和源码。
 
 ```sh
 python3 "<Skill 目录>/scripts/landscape-api.py" inspect dns wan

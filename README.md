@@ -24,7 +24,7 @@ npx skills add landscape-router/landscape-skills
 | 查询需要登录的信息或修改配置 | 本机已有的会话文件路径，也可以通过 `LANDSCAPE_TOKEN_FILE` 提供。 |
 | 管理页面打不开，需要检查主机 | 已配置的 SSH 别名或 `user@host`。如果 Agent 就在主机上运行，可以查本机。 |
 
-随包 CLI 任选 Python 3.10+ 或 Node.js 22+，也可用 curl、wget。主机检查使用普通 SSH 或本机终端。[Skill 入口](skills/landscape-router/SKILL.md) · [API、会话与证书](skills/landscape-router/SKILL.md#连接和取证) · [进阶参考](skills/landscape-router/references/advanced.md)
+随包 CLI 任选 Python 3.8+ 或 Node.js 18.3+，也可用 curl、wget。主机检查使用普通 SSH 或本机终端。[Skill 入口](skills/landscape-router/SKILL.md) · [API、会话与证书](skills/landscape-router/SKILL.md#连接和取证) · [进阶参考](skills/landscape-router/references/advanced.md)
 
 ## 在 Landscape 主仓使用
 

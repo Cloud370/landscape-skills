@@ -3,6 +3,7 @@ import { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'no
 import http from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
+import { urlToHttpOptions } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const usage = `node landscape-api.mjs [options] info | spec | search [text ...] | describe ID [ID ...] | call ID | inspect lan|dns|wan [topic ...]
@@ -239,19 +240,19 @@ function request(conn, method, route, payload = {}) {
     headers['Content-Type'] = payload.contentType;
     headers['Content-Length'] = payload.body.length;
   }
-  const client = conn.url.protocol === 'https:' ? https : http;
-  const options = { method, path: conn.prefix + route, headers, ca: conn.ca, timeout: 30_000 };
-  if (client === https && conn.url.hostname.startsWith('[')) {
-    const address = conn.url.hostname.slice(1, -1);
+  const { protocol, hostname, port } = urlToHttpOptions(conn.url);
+  const client = protocol === 'https:' ? https : http;
+  const options = { protocol, hostname, port, method, path: conn.prefix + route, headers, ca: conn.ca, timeout: 30_000 };
+  if (client === https && isIP(hostname) === 6) {
     // Some Node.js versions apply DNS name normalization to IPv6 literals.
     options.checkServerIdentity = (_, certificate) => {
-      if (!new X509Certificate(certificate.raw).checkIP(address)) {
-        return new Error(`TLS 证书未覆盖 IPv6 地址 ${address}`);
+      if (!new X509Certificate(certificate.raw).checkIP(hostname)) {
+        return new Error(`TLS 证书未覆盖 IPv6 地址 ${hostname}`);
       }
     };
   }
   return new Promise((resolve, reject) => {
-    const req = client.request(conn.url, options, (res) => {
+    const req = client.request(options, (res) => {
       const parts = [];
       res.on('data', (chunk) => parts.push(chunk));
       res.on('error', reject);
