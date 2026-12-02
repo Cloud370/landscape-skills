@@ -24,7 +24,7 @@ npx skills add landscape-router/landscape-skills --skill landscape-router -g
 | 查询需要登录的信息或修改配置 | 对应实例已有的会话。可以把本机会话文件的路径告诉 Agent，或设置 `LANDSCAPE_TOKEN_FILE`。 |
 | 管理页不可用，需要查主机服务 | 已经配置好的 SSH 别名或 `user@host`。如果从主机的本机终端操作，可以直接查。 |
 
-随包 CLI 任选 Python 3.10+ 或 Node.js 22+，也可用 curl、wget。主机检查使用普通 SSH 或本机终端。[Skill 入口](skills/landscape-router/SKILL.md) · [API、会话与证书](skills/landscape-router/SKILL.md#连接目标实例) · [进阶参考](skills/landscape-router/references/advanced.md)
+随包 CLI 任选 Python 3.10+ 或 Node.js 22+，也可用 curl、wget。主机检查使用普通 SSH 或本机终端。[Skill 入口](skills/landscape-router/SKILL.md) · [API、会话与证书](skills/landscape-router/SKILL.md#连接和取证) · [进阶参考](skills/landscape-router/references/advanced.md)
 
 ## 在 Landscape 主仓使用
 
@@ -47,7 +47,7 @@ npx skills add landscape-router/landscape-skills --skill landscape-router
 | 改动 | 入口 | 验证重点 |
 | --- | --- | --- |
 | 补充产品知识 | [SKILL.md](skills/landscape-router/SKILL.md) | 经常一起用的内容放在入口，范围独立的低频内容按需引用。用实际界面、实例 API 或匹配源码确认，再用不同类型的问题验证。 |
-| 修改 CLI | [Python](skills/landscape-router/scripts/landscape-api.py)、[Node.js](skills/landscape-router/scripts/landscape-api.mjs)、[API 说明](skills/landscape-router/SKILL.md#连接目标实例) | 两个入口独立运行。一起核对请求、响应、退出状态、错误和凭据行为。只用各自的标准库。 |
+| 修改 CLI | [Python](skills/landscape-router/scripts/landscape-api.py)、[Node.js](skills/landscape-router/scripts/landscape-api.mjs)、[API 说明](skills/landscape-router/SKILL.md#连接和取证) | 两个入口独立运行。一起核对请求、响应、退出状态、错误和凭据行为。只用各自的标准库。 |
 | 新增或维护 benchmark | [题目与运行说明](tests/agent-e2e.md)、[运行器](tests/bench.py)、[模拟路由器](tests/mock_router.py) | Markdown 保存用户问题和判分依据。模拟响应以题目对应的发布版接口为准。用同一 harness 的两组评估 Skill，再用两个 harness 对照。 |
 
 ### 提交前怎么验证
