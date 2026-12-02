@@ -20,7 +20,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 在 Skill 目录用 Python 或 Node.js 运行随包 CLI，`inspect lan|dns|wan` 可以查对应模块。也可用 curl、wget 等通用 HTTP 客户端。参见 [命令示例](#查看状态或找接口)。
 
-同一任务要找几类接口时，每类选一个明确的关键词，放进同一次 `search`。例如 `python3 scripts/landscape-api.py search 'LAN Devices' 'DNS Service' 'WAN Link'`。方法、路径和操作名足够回答时直接使用搜索结果，需要字段时用一次 `describe` 传入相关操作名。已下载实例规范时，后续命令用 `--spec` 复用。
+同一任务要找几类接口时，每类选一个明确的关键词，放进同一次 `search`。方法、路径和操作名足够回答时直接使用搜索结果，需要字段时用一次 `describe` 传入相关操作名。要分多步查询同一实例时，用 `spec` 把规范存到本次工作目录的文件，后续命令加 `--spec` 复用。
 
 遇到缺接口、缺字段或无权限时，保留已经得到的证据，只为当前结论找替代证据。调用前按操作的实际效果判断授权范围。
 
@@ -33,7 +33,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 | Wi-Fi 连上了、电脑拿不到地址、固定 IP | LAN、DHCPv4、设备列表（LAN Devices），固定分配看「设备绑定」（Enrolled Devices） | 终端连上 Wi-Fi 后通常再通过 DHCP 拿地址、网关和 DNS。设备列表可能保留最近观测值。确认当前地址以终端为准，再和租约、设备绑定对照。 |
 | 换 DNS、解析错了、某个域名打不开 | 客户端实际选用的 DNS、DNS 上游（Upstream）、DNS 规则和重定向 | 域名可能在不同 Flow 得到不同答案。还要看客户端有没有绕过路由器 DNS，以及拿到地址之后的实际连通性。 |
 | 流、分流、某台设备走某条线路 | Landscape 的 Flow 是一组作用于同类流量的配置，用 `flow_id` 关联入口匹配、DNS/目的 IP 规则和出口 | 设备可按源 IP 或 MAC 命中 Flow，IPv4 和 IPv6 可能不同。出口可能是 WAN Link 或容器。用户说「一条连接」时，结合语境区分它和 Flow 配置。 |
-| 家里服务从外网打不开、端口映射 | 静态 NAT 映射、WAN 入站、防火墙 | 确认公网地址可达、运营商上游 NAT、内网服务监听、协议和回程。浏览器要按域名转发多个 Web 服务时再看 Gateway、证书和 DNS。 |
+| 家里服务从外网打不开、端口映射 | 静态 NAT 映射、WAN 入站、防火墙 | 确认公网地址可达、运营商上游 NAT、内网服务监听、协议和回程。用域名、路径或 HTTPS 区分 Web 服务时，参见 [Gateway 和证书](references/gateway.md)。 |
 | IPv4 正常，IPv6 不通 | WAN IPv6、前缀委派（IPv6 PD）、LAN 的 RA / DHCPv6 | 看运营商是否下发前缀，LAN 是否实际广播和分配，客户端源地址及 IPv6 路由是否正确。 |
 | 容器开着，但这台电脑的网络好像没走容器 | Docker 容器、所在网络、导流目标及服务端口 | 容器存活和 Landscape 已把设备流量送到该容器需要分别查证。 |
 
@@ -60,7 +60,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 ## 现网排障
 
-先确认问题影响一台设备、一个网段，还是全家。把用户说的「没网」尽量落到一个可验证的现象，例如拿不到地址、到不了网关、域名解析失败，或者能解析但目标服务连不上。已有的观察可以直接用于定位。
+先确认问题影响一台设备、一个网段，还是全家。把用户说的「没网」尽量落到一个可验证的现象，例如拿不到地址、到不了网关、域名解析失败，或者能解析但目标服务连不上。把用户已测通的环节作为定位依据，先查能区分剩余原因的状态和测试结果。
 
 | 已知证据 | 它能帮助区分什么 |
 | --- | --- |
@@ -74,7 +74,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 涉及多条分流规则、不同地址族或新旧连接结果不同时，参见 [分流和实际出口排查](references/advanced.md#分流和实际出口排查)。
 
-已有证据能定位故障范围时，先告诉用户范围和依据。如果还缺一个前提，把它写进结论，再说明怎么核对。用户要进一步追根因时，再查能区分剩余原因的证据。遇到旧版少字段也沿用同样的方法。
+证据已能解释故障范围并给出下一步时就作答。若仍不能确定某个原因，把缺的关键证据写进结论。只有它会改变用户要求的结论或操作时，才继续取证。遇到旧版少字段也沿用同样的方法。
 
 管理页本身访问不了时，核对管理地址、证书和端口。需要确认服务状态时，从主机侧检查。
 
@@ -103,6 +103,6 @@ python3 scripts/landscape-api.py call get_lan_devices
 - `inspect lan|dns|wan` 提供状态摘要并标注来源操作。用 `inspect lan --match TEXT` 筛选设备。查看 WAN 时，用 WAN Link ID 对照会话和路由。具体接口按实例 OpenAPI 查。
 - `info` 确认规范版本，`search 词 ...` 批量找接口，词组以引号包起来。用 `describe OPERATION_ID ... --request-only` 查几个接口的参数和请求体。
 - `call OPERATION_ID` 用 `--path KEY=VALUE` 和 `--query KEY=VALUE` 传参，支持重复。JSON 用 `--json` 或 `--body FILE`。响应可能含凭据时用 `--output FILE`。超时或结果不明时先回读。
-- 可以用 curl 或 wget 下载 `$LANDSCAPE_URL/api/docs`，后续通过 `--spec FILE` 复用。已确认发布版时，亦可从对应的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取 `openapi.json`。
+- 可用 `python3 scripts/landscape-api.py spec > landscape-openapi.json` 或用 curl、wget 下载实例的 `/api/docs`，后续通过 `--spec FILE` 复用。已确认发布版时，亦可从对应的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取 `openapi.json`。
 
 特殊请求格式、登录和手工调用见 [API 连接与特殊请求](references/transport.md)。需要核对接口实现时，参见 [定位源码](references/advanced.md#定位源码)。
