@@ -416,12 +416,13 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
               "rubric": case["expect"]}
     (out / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=2))
     (out / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
-    print(json.dumps({key: report[key] for key in ("case", "sample", "harness", "skill", "skill_in_first_request",
-                                                 "rounds", "tool_calls", "completed", "pending_question", "timeout",
-                                                 "missing_reads", "missing_reads_after_write", "device_matches_after_write", "outside_scope",
-                                                 "expected_write_saved", "dns_preserved", "dns_checks_after_write",
-                                                 "write_outcome_verified", "openapi_fetches")},
-                     ensure_ascii=False), flush=True)
+    summary = {key: report[key] for key in ("case", "sample", "harness", "skill", "skill_in_first_request",
+                                           "rounds", "tool_calls", "completed", "pending_question", "timeout",
+                                           "missing_reads", "missing_reads_after_write", "device_matches_after_write",
+                                           "expected_write_saved", "dns_preserved", "dns_checks_after_write",
+                                           "write_outcome_verified", "openapi_fetches")}
+    summary["outside_scope_count"] = len(report["outside_scope"])
+    print(json.dumps(summary, ensure_ascii=False), flush=True)
     return report
 
 
