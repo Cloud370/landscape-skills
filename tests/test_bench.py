@@ -3,6 +3,7 @@ from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 import json
 from pathlib import Path
+import re
 import socket
 import sys
 import tempfile
@@ -11,6 +12,7 @@ from http.client import HTTPConnection, HTTPResponse
 from http.server import ThreadingHTTPServer
 from threading import Thread
 from unittest.mock import patch
+from urllib.parse import unquote, urlsplit
 
 from bench import CASES, check_actions, measure, missing_operations, run_case, skill_in_request, valid_session
 from docker_loopback import forward_ports
@@ -58,7 +60,29 @@ def request(port, method, path, body=None, *, media="application/json"):
         connection.close()
 
 
-class SkillDiscovery(unittest.TestCase):
+class SkillPackage(unittest.TestCase):
+    def test_document_links_resolve_in_their_packages(self):
+        root = Path(__file__).resolve().parents[1]
+        skill = root / "skills" / "landscape-router"
+        docs = [root / "README.md", root / "tests" / "agent-e2e.md", *skill.rglob("*.md"),
+                *((root / "tests" / "cases").glob("*.md"))]
+        for page in docs:
+            content = re.sub(r"^```.*?^```[^\n]*", "", page.read_text(encoding="utf-8"), flags=re.M | re.S)
+            for link in re.findall(r"\]\(([^\s)]+)\)", content):
+                url = urlsplit(link)
+                if url.scheme or url.netloc:
+                    continue
+                with self.subTest(page=page.relative_to(root), link=link):
+                    filename, anchor = unquote(url.path), unquote(url.fragment)
+                    target = (page.parent / filename).resolve() if filename else page
+                    self.assertTrue(target.is_file(), target)
+                    if page.is_relative_to(skill):
+                        self.assertTrue(target.is_relative_to(skill), target)
+                    if anchor and target.suffix == ".md":
+                        titles = re.findall(r"^#{1,6}\s+(.+)$", target.read_text(encoding="utf-8"), flags=re.M)
+                        anchors = {"-".join(re.sub(r"[^\w\s-]", "", title.lower()).split()) for title in titles}
+                        self.assertIn(anchor, anchors)
+
     def test_first_request_catalog(self):
         examples = (
             ("user", "<kuku_skill_catalog>\nlandscape-router — 管理和排查\n</kuku_skill_catalog>", True),
