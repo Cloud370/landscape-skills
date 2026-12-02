@@ -48,6 +48,8 @@ npx skills add landscape-router/landscape-skills
 
 ### 提交前怎么验证
 
+每次提交 PR 或更新 `main` 时，[CI](.github/workflows/ci.yml) 会检查 Skill 格式并运行离线测试。
+
 ```sh
 python3 -m unittest discover -s tests
 python3 tests/bench.py list
