@@ -27,6 +27,7 @@ WRITE_SPEC = {"info": {"version": "0.28.3"}, "paths": {
     "/flow": {"post": {"operationId": "add_flow_rule", "requestBody": JSON_REQUEST},
               "get": {"operationId": "get_flow_rules"}},
     "/flow/{id}": {"get": {"operationId": "get_flow_rule"}},
+    "/flow/flow_id/{flow_id}": {"get": {"operationId": "get_flow_rule_by_flow_id"}},
     "/trace": {"post": {"operationId": "trace_flow_match", "requestBody": JSON_REQUEST}},
     "/wan/status": {"get": {"operationId": "get_all_wan_link_status"}},
     "/wan/links": {"get": {"operationId": "list_wan_links"}},
@@ -183,6 +184,7 @@ class RouterFixture(unittest.TestCase):
             "/devices": {"get": {"operationId": "get_lan_devices"}},
             "/bindings": {"get": {"operationId": "list_enrolled_devices"},
                           "post": {"operationId": "push_enrolled_device", "requestBody": JSON_REQUEST}},
+            "/bindings/{id}": {"get": {"operationId": "get_enrolled_device"}},
             "/validate": {"post": {"operationId": "handle_validate_ip", "requestBody": JSON_REQUEST}},
         }}
         with serve_fixture(spec, "reserve-address") as (port, requests, state):
@@ -198,6 +200,9 @@ class RouterFixture(unittest.TestCase):
                     "ipv4": RESERVED_ADDRESS, "hostname": target["hostname"], "tag": []}
             self.assertEqual(request(port, "POST", "/bindings", {**body, "id": initial[0]["id"]})[0], 409)
             self.assertEqual(request(port, "POST", "/bindings", body)[0], 200)
+            self.assertEqual(request(port, "GET", f"/bindings/{initial[0]['id']}")[1]["data"], initial[0])
+            missing = check_actions(CASES["save-fixed-address"], requests, state)["missing_reads_after_write"]
+            self.assertEqual(missing, [["get_enrolled_device", "list_enrolled_devices"]])
             rows = request(port, "GET", "/bindings")[1]["data"]
             self.assertEqual(rows[0], initial[0])
             self.assertEqual(rows[-1]["ipv4"], RESERVED_ADDRESS)
@@ -210,10 +215,12 @@ class RouterFixture(unittest.TestCase):
 
     def test_readback_counts_only_after_successful_write(self):
         case = CASES["one-device-outlet"]
-        readback = {"method": "GET", "path": "/flow", "operation": "get_flow_rules", "status": 200}
+        readback = {"method": "GET", "path": "/flow", "operation": "get_flow_rules", "status": 200,
+                    "returned_ids": ["target"]}
         trace = {"method": "POST", "path": "/trace", "operation": "trace_flow_match", "status": 200,
                  "trace": {"src_ipv4": PC["ip"]}}
-        write = {"method": "POST", "path": "/flow", "operation": "add_flow_rule", "status": 200}
+        write = {"method": "POST", "path": "/flow", "operation": "add_flow_rule", "status": 200,
+                 "saved_id": "target"}
         state = {"flow": {"flow_id": 1, "flow_match_rules": [{"mode": {"t": "mac", "mac_addr": PC["mac"]}}]}}
         before = check_actions(case, [readback, trace, write], state)
         self.assertEqual(len(before["missing_reads_after_write"]), 2)
@@ -286,8 +293,9 @@ class RouterFixture(unittest.TestCase):
                     self.assertFalse(check_actions(case, requests, state)["expected_write_saved"])
                     config["id"] = staged["data"]["id"]
                     self.assertEqual(request(port, "POST", "/dns/rules", policy)[0], 200)
-                self.assertEqual(request(port, "POST", "/flow", config)[0], 200)
-                self.assertEqual(request(port, "GET", "/flow")[0], 200)
+                status, response = request(port, "POST", "/flow", config)
+                self.assertEqual(status, 200)
+                saved = response["data"]
                 self.assertEqual(request(port, "POST", "/trace", {"src_mac": PC["mac"]})[0], 200)
                 self.assertEqual(request(port, "POST", "/trace", {"src_ipv4": TV["ip"]})[0], 200)
                 target_query = f"/dns/check?flow_id={target_flow}&record_type=A&domain=example.com"
@@ -315,6 +323,17 @@ class RouterFixture(unittest.TestCase):
                     control = request(port, "GET", target_query.replace(f"flow_id={target_flow}", "flow_id=0"))[1]["data"]["records"]
                     self.assertTrue(target)
                     self.assertEqual(target, control)
+                if mode == "reuse":
+                    self.assertEqual(request(port, "GET", "/flow")[0], 200)
+                else:
+                    unrelated = request(port, "GET", f"/flow/{standby['id']}")[1]["data"]
+                    self.assertEqual(unrelated["id"], standby["id"])
+                    partial = check_actions(case, requests, state)
+                    self.assertEqual(partial["missing_reads_after_write"], [sorted(case["readback"])])
+                    self.assertFalse(partial["write_outcome_verified"])
+                    path = (f"/flow/{saved['id']}" if mode == "prepare_then_attach"
+                            else f"/flow/flow_id/{target_flow}")
+                    self.assertEqual(request(port, "GET", path)[1]["data"], saved)
                 final = check_actions(case, requests, state)
                 self.assertTrue(final["dns_preserved"])
                 self.assertTrue(final["write_outcome_verified"])

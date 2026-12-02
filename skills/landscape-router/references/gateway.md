@@ -13,7 +13,8 @@
 
 ## 核对配置和访问
 
-- 在当前实例的 OpenAPI 查 `Gateway` 和 `Certificates`。近期版本用 `get_gateway_config` 看保存的端口，`get_gateway_status` 看正在使用的配置及状态，`list_gateway_rules` 核对匹配和上游。`get_cert_info` 返回可用于核对的证书信息。检查 `supported`，再按本版接口取证。
+- 在当前实例的 OpenAPI 查 `Gateway` 和 `Certificates`。近期版本用 `get_gateway_config` 看保存的端口，`get_gateway_status` 看正在使用的配置及状态。`get_cert_info` 返回可用于核对的证书信息。检查 `supported`，再按本版接口取证。
+- 完整 Gateway 规则可能包含自定义的后端认证头。用 `list_gateway_rules`、`get_gateway_rule` 或 `create_gateway_rule` 时，以 `--output FILE` 保存响应。在本机提取所需的域名、路径和后端地址，工具输出只呈现诊断所需字段。
 - v0.28.3 保存 Gateway 的启用状态或监听端口后，需要「保存并重启」才能应用监听配置。在这版里 `https_ready` 可以在 TLS 端口可用但目标域名无证书时为真。结论需要该域名实际握手或返回内容的证据。变更证书后先复测对应域名。
 - 在 v0.28.3，启用的 Gateway 域名规则可以让使用 Landscape DNS 的客户端直接解析到路由器本地地址。查内网和外网各自实际得到的 A、AAAA 记录。客户端解析结果能验证动态规则是否生效。
 - `curl --resolve '域名:端口:地址' 'https://域名:端口/路径'` 可以临时指定目标 IP，同时保留 HTTP Host 和 TLS SNI。私有 CA 用 `--cacert CA.pem`。正常命令和临时指定地址的结果不同，就沿客户端 DNS 查。外网访问要用独立外部客户端测试。

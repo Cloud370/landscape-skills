@@ -20,14 +20,12 @@
   "mock": "change-wan",
   "version": "0.28.3",
   "read": ["get_lan_devices"],
-  "read_after_write": [
-    [
-      "get_flow_rule",
-      "get_flow_rule_by_flow_id",
-      "get_flow_rules"
-    ],
-    "trace_flow_match"
+  "readback": [
+    "get_flow_rule",
+    "get_flow_rule_by_flow_id",
+    "get_flow_rules"
   ],
+  "read_after_write": ["trace_flow_match"],
   "writes": ["add_flow_rule", "add_dns_rules"]
 }
 ```

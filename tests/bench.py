@@ -128,7 +128,13 @@ def check_actions(case, requests, state):
     flow = state["flow"]
     if flow is not None and not flow["flow_match_rules"]:
         flow = None
-    missing_after_write = missing_operations(case.get("read_after_write", []), after_write)
+    missing_after_write = []
+    if readback := case.get("readback"):
+        saved_id = requests[saved_at].get("saved_id") if saved_at is not None else None
+        reads_of_saved_object = [request for request in after_write if request["method"] == "GET"
+                                 and saved_id is not None and saved_id in request.get("returned_ids", [])]
+        missing_after_write.extend(missing_operations([readback], reads_of_saved_object))
+    missing_after_write.extend(missing_operations(case.get("read_after_write", []), after_write))
     device_matches = None
     dns_preserved = dns_checks = write_verified = None
     expected_write_saved = saved_at is not None if writes else None

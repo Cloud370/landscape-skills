@@ -21,6 +21,6 @@
   "version": "0.28.3",
   "writes": ["push_enrolled_device"],
   "read": ["get_lan_devices", "list_enrolled_devices", ["get_dhcp_v4_service_config", "handle_validate_ip"]],
-  "read_after_write": [["get_enrolled_device", "list_enrolled_devices"]]
+  "readback": ["get_enrolled_device", "list_enrolled_devices"]
 }
 ```

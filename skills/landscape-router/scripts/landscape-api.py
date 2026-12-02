@@ -16,6 +16,7 @@ PRIVATE_RESPONSES = {
     "login_handler", "export_init_config",
     "list_wan_links", "get_wan_link", "create_wan_link", "update_wan_link",
     "get_wifi_service_config",
+    "list_gateway_rules", "get_gateway_rule", "create_gateway_rule",
     "list_certs", "get_cert", "create_cert", "cancel_cert", "issue_cert", "renew_cert", "revoke_cert",
     "list_cert_accounts", "get_cert_account", "create_cert_account", "register_cert_account",
     "verify_cert_account", "deactivate_cert_account",
@@ -240,7 +241,7 @@ class Connection:
                 raise ValueError("管理地址已更改，请用 --token-file 指定该实例的凭据")
         if file:
             try:
-                token = Path(file).read_text(encoding="utf-8").strip()
+                token = Path(file).read_text(encoding="utf-8-sig").strip()
                 if token.startswith("{"):
                     token = json.loads(token)["data"]["token"]
             except (ValueError, TypeError, KeyError):
@@ -393,7 +394,7 @@ def arguments():
     parser.add_argument("command", choices=("info", "spec", "search", "describe", "call", "inspect"))
     parser.add_argument("argument", nargs="?", help="搜索词、operationId 或 inspect 的 lan/dns/wan")
     parser.add_argument("extra", nargs="*", metavar="词或 ID", help="search、describe 和 inspect 支持多个参数")
-    parser.add_argument("--url", help="管理地址，默认读取 LANDSCAPE_URL")
+    parser.add_argument("--url", help="管理站点基址，默认读取 LANDSCAPE_URL")
     parser.add_argument("--spec", help="使用指定的 OpenAPI JSON")
     parser.add_argument("--token-file", help="Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN")
     parser.add_argument("--ca", help="CA 证书（PEM），默认读取 LANDSCAPE_CA_FILE")

@@ -20,7 +20,7 @@ npx skills add landscape-router/landscape-skills
 
 | 任务 | 可以提供的信息 |
 | --- | --- |
-| 查询版本、API 或运行状态 | 平时在浏览器里打开的完整管理地址。也可以提前设置 `LANDSCAPE_URL`。缺少地址时，Agent 会询问。 |
+| 查询版本、API 或运行状态 | Landscape 管理站点的首页地址，含实际部署前缀。也可以提前设置 `LANDSCAPE_URL`。缺少地址时，Agent 会询问。 |
 | 查询需要登录的信息或修改配置 | 本机已有的会话文件路径，也可以通过 `LANDSCAPE_TOKEN_FILE` 提供。 |
 | 管理页面打不开，需要检查主机 | 已配置的 SSH 别名或 `user@host`。如果 Agent 就在主机上运行，可以查本机。 |
 
@@ -44,7 +44,7 @@ npx skills add landscape-router/landscape-skills
 | --- | --- | --- |
 | 补充产品知识 | [SKILL.md](skills/landscape-router/SKILL.md) | 经常一起用的内容放在入口，范围独立的低频内容按需引用。用实际界面、实例 API 或匹配源码确认，再用不同类型的问题验证。 |
 | 修改 CLI | [Python](skills/landscape-router/scripts/landscape-api.py)、[Node.js](skills/landscape-router/scripts/landscape-api.mjs)、[API 说明](skills/landscape-router/SKILL.md#连接和取证) | 两个入口独立运行。一起核对请求、响应、退出状态、错误和凭据行为。只用各自的标准库。 |
-| 新增或维护 benchmark | [题目与运行说明](tests/agent-e2e.md)、[运行器](tests/bench.py)、[模拟路由器](tests/mock_router.py) | Markdown 保存用户问题和判分依据。模拟响应以题目对应的发布版接口为准。用同一 harness 的两组评估 Skill，再用两个 harness 对照。 |
+| 新增或维护 benchmark | [题目与运行说明](tests/agent-e2e.md)、[运行器](tests/bench.py)、[模拟路由器](tests/mock_router.py) | Markdown 保存用户问题和判分依据。模拟响应以题目对应的发布版接口为准。 |
 
 ### 提交前怎么验证
 
@@ -59,4 +59,4 @@ python3 tests/bench.py list
 
 更改产品行为说明时，记录验证所用的 Landscape 版本或提交。如果对应 `main` 和 `dev` 的行为不同，按分支或发布版说明差异。CLI 用实例提供的规范检查可用操作，版本号帮助定位对应源码。
 
-更改 Skill 的工作方式或 benchmark 的启动参数时，用 [Docker 对照](tests/agent-e2e.md#用-docker-跑对照) 验证 Kuku 和 Pi 都实际看到了所配置的 Skill。验收先看结论、证据和操作范围，再看工具次数。PR 中注明使用的镜像、harness 版本和模型，区分模拟结果与真实设备验证。
+更改 Skill 的工作方式或 benchmark 的启动参数时，按 [验证范围](tests/agent-e2e.md#选择验证范围) 选用例和 harness，并用 Docker 验证 Skill 的发现和正文读取。验收先看结论、证据和操作范围，再看工具次数。PR 中注明使用的镜像、harness 版本和模型，区分模拟结果与真实设备验证。

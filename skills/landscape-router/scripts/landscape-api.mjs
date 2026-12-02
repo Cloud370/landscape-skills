@@ -6,7 +6,7 @@ import { isIP } from 'node:net';
 import { parseArgs } from 'node:util';
 
 const usage = `node landscape-api.mjs [options] info | spec | search [text ...] | describe ID [ID ...] | call ID | inspect lan|dns|wan [topic ...]
-  --url URL            管理地址，默认读取 LANDSCAPE_URL
+  --url URL            管理站点基址，默认读取 LANDSCAPE_URL
   --spec FILE          使用指定的 OpenAPI JSON
   --token-file FILE    Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN
   --ca FILE            CA 证书（PEM），默认读取 LANDSCAPE_CA_FILE
@@ -27,6 +27,7 @@ const privateResponses = new Set([
   'login_handler', 'export_init_config',
   'list_wan_links', 'get_wan_link', 'create_wan_link', 'update_wan_link',
   'get_wifi_service_config',
+  'list_gateway_rules', 'get_gateway_rule', 'create_gateway_rule',
   'list_certs', 'get_cert', 'create_cert', 'cancel_cert', 'issue_cert', 'renew_cert', 'revoke_cert',
   'list_cert_accounts', 'get_cert_account', 'create_cert_account', 'register_cert_account',
   'verify_cert_account', 'deactivate_cert_account',

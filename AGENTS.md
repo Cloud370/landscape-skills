@@ -11,7 +11,7 @@ Landscape Router Skill 帮助 Agent 把用户的问题对应到 Landscape 的实
 ## 开发与验收
 
 - 保持 `skills/landscape-router/` 可独立安装，运行时要读取的文档和脚本随包发布。Python 和 Node.js CLI 各自用标准库独立运行，对相同输入保持请求、响应与错误行为一致。各类改动的入口见 [维护和验收](README.md#维护和验收)。
-- 开 PR 前跑 [离线验收](README.md#提交前怎么验证)。修改 Skill 的工作方式或评估启动流程时，用 [Docker 对照](tests/agent-e2e.md#用-docker-跑对照) 确认 Kuku 和 Pi 都加载了待测的 Skill。
+- 开 PR 前跑 [离线验收](README.md#提交前怎么验证)。修改 Skill 的工作方式或评估启动流程时，按 [验证范围](tests/agent-e2e.md#选择验证范围) 选用例和 harness，并核对 Skill 的发现和正文读取。
 - 评估先看 Agent 是否完成任务、结论是否有证据，再看 Agent 用了多少步。
 - 现网验收只读。配置写入和首次部署在隔离环境验证。
 - Git 提交信息使用英文。

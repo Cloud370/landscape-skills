@@ -19,6 +19,10 @@ WAN1 = "265a788c-ce2d-426d-9062-c13c44b60a06"
 WAN2 = "10c55eba-97e8-43e8-a8f5-ff7064f75246"
 FIXTURE_LINK_PASSWORD = "fixture-link-password"
 WIFI_CONFIG = {"iface_name": "wlan0", "enable": True, "config": "wpa_passphrase=fixture-wifi-password"}
+GATEWAY_RULE = {"id": "fixture-gateway-rule", "upstream": {
+    "targets": [{"address": "192.0.2.20", "port": 8080}],
+    "request_headers": [{"name": "X-Upstream-Key", "value": "fixture-upstream-key"}],
+}}
 PRIVATE_CONFIGS = {
     "/certs": ("list_certs", {"private_key": "fixture-certificate-key"}),
     "/cert-accounts": ("list_cert_accounts", {"account_private_key": "fixture-account-key"}),
@@ -43,6 +47,14 @@ SPEC = {
         },
         "/download": {"get": {"operationId": "download"}},
         "/login": {"post": {"operationId": "login_handler", "requestBody": REQUEST}},
+        "/gateway/rules": {
+            "get": {"operationId": "list_gateway_rules"},
+            "post": {"operationId": "create_gateway_rule", "requestBody": REQUEST},
+        },
+        "/gateway/rules/{id}": {
+            "get": {"operationId": "get_gateway_rule",
+                    "parameters": [{"in": "path", "name": "id", "required": True}]},
+        },
         "/redirect": {"get": {"operationId": "redirect"}},
         "/dns/status": {"get": {"operationId": "get_dns_service_status"}},
         "/dns/upstreams": {"get": {"operationId": "get_dns_upstreams"}},
@@ -106,6 +118,10 @@ class Router(BaseHTTPRequestHandler):
             self.respond(200, json.dumps({"data": data}).encode())
         elif self.path == "/router/wifi/wlan0" and self.headers.get("Authorization") == "Bearer fixture":
             self.respond(200, json.dumps({"data": WIFI_CONFIG}).encode())
+        elif (self.path in ("/router/gateway/rules", f"/router/gateway/rules/{GATEWAY_RULE['id']}")
+              and self.headers.get("Authorization") == "Bearer fixture"):
+            data = [GATEWAY_RULE] if self.path.endswith("/rules") else GATEWAY_RULE
+            self.respond(200, json.dumps({"data": data}).encode())
         elif self.path == "/router/routing/status":
             data = {"ipv4_wan": [{"owner": {"Link": WAN2}, "health": "unhealthy",
                                   "info": {"iface_name": "wan2", "ifindex": 7, "iface_ip": "198.51.101.2",
@@ -130,6 +146,8 @@ class Router(BaseHTTPRequestHandler):
             self.respond(401)
         elif self.path == "/router/upload":
             self.respond(200, body)
+        elif self.path == "/router/gateway/rules":
+            self.respond(200, json.dumps({"data": json.loads(body)}).encode())
         else:
             self.respond(200, json.dumps({"route": self.path, "body": json.loads(body)}).encode())
 
@@ -210,7 +228,7 @@ class CLI(unittest.TestCase):
                 source = Path(root) / "openapi.json"
                 source.write_bytes(self.run_cli(cli, "spec").stdout)
                 info = json.loads(self.run_cli(cli, "--spec", source, "info").stdout)
-                self.assertEqual(info, {"version": "0.26.fixture", "openapi": "3.1.0", "operations": 15})
+                self.assertEqual(info, {"version": "0.26.fixture", "openapi": "3.1.0", "operations": 18})
                 search = json.loads(self.run_cli(cli, "--spec", source, "search", "LAN Devices").stdout)
                 self.assertEqual(search["version"], "0.26.fixture")
                 self.assertEqual([item["operationId"] for item in search["operations"]], ["change_device"])
@@ -253,7 +271,7 @@ class CLI(unittest.TestCase):
                 extra = self.run_cli(cli, "info", "extra")
                 self.assertNotEqual(extra.returncode, 0)
                 listing = self.run_cli(cli, "search")
-                self.assertEqual(len(json.loads(listing.stdout)["operations"]), 15)
+                self.assertEqual(len(json.loads(listing.stdout)["operations"]), 18)
 
     def test_describe_reports_effective_openapi_security(self):
         for cli in CLIENTS:
@@ -317,9 +335,13 @@ class CLI(unittest.TestCase):
                                       authenticated=False)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(dest.read_bytes(), b"\x00\xff")
-                reused = self.run_cli(cli, "call", "download", authenticated=False, token_file=credentials)
-                self.assertEqual(reused.returncode, 0, reused.stderr)
-                self.assertEqual(reused.stdout, dest.read_bytes())
+                bom = Path(root) / "login-bom.json"
+                bom.write_text(credentials.read_text(encoding="utf-8"), encoding="utf-8-sig")
+                for session in (credentials, bom):
+                    with self.subTest(session=session.name):
+                        reused = self.run_cli(cli, "call", "download", authenticated=False, token_file=session)
+                        self.assertEqual(reused.returncode, 0, reused.stderr)
+                        self.assertEqual(reused.stdout, dest.read_bytes())
                 upload = self.run_cli(cli, "call", "upload", "--raw", "-", "--content-type",
                                       "multipart/form-data; boundary=fixture", body=b"\x00\xff")
                 self.assertEqual(upload.stdout, b"\x00\xff")
@@ -424,6 +446,28 @@ class CLI(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout, b"")
                 self.assertEqual(json.loads(output.read_bytes())["data"], WIFI_CONFIG)
+
+    def test_gateway_rules_require_private_output(self):
+        calls = (
+            ("list_gateway_rules", (), [GATEWAY_RULE]),
+            ("get_gateway_rule", ("--path", f"id={GATEWAY_RULE['id']}"), GATEWAY_RULE),
+            ("create_gateway_rule", ("--json", json.dumps(GATEWAY_RULE)), GATEWAY_RULE),
+        )
+        with tempfile.TemporaryDirectory() as root:
+            for cli in CLIENTS:
+                for operation, options, expected in calls:
+                    with self.subTest(runtime=cli[0], operation=operation):
+                        blocked = self.run_cli(cli, "call", operation, *options)
+                        self.assertNotEqual(blocked.returncode, 0)
+                        self.assertIn(b"--output", blocked.stderr)
+                        self.assertEqual(blocked.stdout, b"")
+                        self.assertNotIn(b"fixture-upstream-key", blocked.stderr)
+                        destination = Path(root) / f"{cli[1].suffix[1:]}-{operation}.json"
+                        saved = self.run_cli(cli, "call", operation, *options, "--output", destination)
+                        self.assertEqual(saved.returncode, 0, saved.stderr)
+                        self.assertEqual(saved.stdout, b"")
+                        self.assertEqual(saved.stderr, b"")
+                        self.assertEqual(json.loads(destination.read_bytes())["data"], expected)
 
     def test_lan_address_match_uses_address_identity(self):
         for cli in CLIENTS:

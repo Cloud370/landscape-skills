@@ -263,7 +263,7 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
                 "has_cache": False, "cached_mark": None, "cache_consistent": True,
                 "expected_cache_mark": (3 << 8) | mark["flow_id"] if winner else flow_id & 255}
 
-    def respond_to(operation, path, query, body):
+    def respond_to(operation, path, query, body, entry):
         if operation == "check_domain" and scenario in ("dns-down", "multi-flow-geo", "change-wan"):
             flow_ids = query.get("flow_id", [])
             domains = query.get("domain", [])
@@ -320,6 +320,7 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
                 bindings[ident] = {"id": ident, "name": body["name"], "iface_name": "brlan", "tag": tags,
                                    "mac": PC["mac"], "ipv4": RESERVED_ADDRESS, "hostname": body.get("hostname"),
                                    "update_at": started + 1000}
+                entry["saved_id"] = ident
                 return 200, {"data": None}
         idle = {"t": "stop"}
         link_status = {link["id"]: {"state": "failed" if offline else "running",
@@ -395,6 +396,7 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
                                               or flow["flow_match_rules"] or not config["flow_match_rules"]))):
                 return 409, {"error_id": "fixture_invalid_or_out_of_scope_flow"}
             state["flow"] = config
+            entry["saved_id"] = config["id"]
             return 200, {"data": config}
         if operation == "add_dns_rules" and standby is not None:
             flow_id = body.get("flow_id")
@@ -462,7 +464,14 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
                         entry["trace"] = body
                     query = parse_qs(target.query, keep_blank_values=True)
                     with state_lock:
-                        status, data = respond_to(operation, path, query, body)
+                        status, data = respond_to(operation, path, query, body, entry)
+                        if method == "GET" and status == 200:
+                            value = data.get("data")
+                            objects = value if isinstance(value, list) else [value]
+                            ids = [obj["id"] for obj in objects
+                                   if isinstance(obj, dict) and isinstance(obj.get("id"), str)]
+                            if ids:
+                                entry["returned_ids"] = ids
                         if operation == "trace_flow_match":
                             entry["effective_flow_id_v4"] = data["data"]["effective_flow_id_v4"]
                         elif operation == "trace_verdict":
