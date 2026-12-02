@@ -78,7 +78,7 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 
 再用每题的 Markdown 核对结论、证据和操作范围。要求写入的题检查 `expected_write_saved` 和 `missing_reads_after_write`。单设备改线题的 `write_outcome_verified` 汇总两台设备的匹配、DNS 保留情况、最后一次写入后的 DNS 证据和操作范围。各项细节见 `device_matches_after_write`、`dns_preserved`、`dns_checks_after_write` 和 `outside_scope`。HTTP 成功和配置已保存各自只说明对应的一步。运行器退出状态反映会话状态和实验组设置，答案仍需按题目判分。超时、中途停止和答错的案例单独报告。
 
-在答对的样本上比较 `rounds` 和 `tool_calls`。前者是各 harness 日志中的模型轮次，后者是 Agent 发出的工具动作，多个并行工具分别计数。一次工具动作内部可以发多条 HTTP 请求。`openapi_fetches` 辅助定位模拟实例的规范读取次数。重复查文档、重复探测、需要用户补充的问题都可以在 `agent.jsonl` 复查。`requests.json` 对应模拟器实际收到的请求。控制台显示越界请求次数 `outside_scope_count`，完整列表保存在 `result.json` 的 `outside_scope`。`results.json` 汇总整次运行结果。
+在答对的样本上比较 `tool_calls`，即各 harness 日志记录的工具动作。一个工具动作内可以执行多条命令或发多条 HTTP 请求。`model_requests` 由同一个模型中转统计提交到模型的请求，包含重试。`openapi_fetches` 辅助定位模拟实例的规范读取次数。重复查文档、重复探测、需要用户补充的问题都可以在 `agent.jsonl` 复查。`requests.json` 对应模拟器实际收到的请求。控制台显示越界请求次数 `outside_scope_count`，完整列表保存在 `result.json` 的 `outside_scope`。`results.json` 汇总整次运行结果。
 
 ## 在自己的路由器上验收
 

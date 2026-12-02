@@ -72,14 +72,14 @@ def measure(harness, output):
         final = next((item for item in reversed(entries) if item.get("type") == "session"
                       and item.get("event") in ("completed", "waiting")), {})
         question = final.get("question") if final.get("status") == "waiting" else None
-        return {"rounds": counts["model_output_usage"], "tool_calls": counts["tool_call"],
+        return {"tool_calls": counts["tool_call"],
                 "completed": final.get("status") == "completed", "answer": final.get("response", ""),
                 "pending_question": question.get("text") if isinstance(question, dict) else None}
     assistant = [item["message"] for item in entries if item.get("type") == "message_end"
                  and item.get("message", {}).get("role") == "assistant"]
     last = assistant[-1] if assistant else {}
     text = "".join(item.get("text", "") for item in last.get("content", []) if item.get("type") == "text")
-    return {"rounds": counts["turn_start"], "tool_calls": counts["tool_execution_start"],
+    return {"tool_calls": counts["tool_execution_start"],
             "completed": last.get("stopReason") == "stop", "answer": text, "pending_question": None}
 
 
@@ -210,8 +210,9 @@ def model_relay(key, observation):
                     self.send_error(400, f"Expected {MODEL} with {EFFORT} reasoning")
                     return
                 with observation_lock:
-                    if not observation:
+                    if "skill_in_first_request" not in observation:
                         observation["skill_in_first_request"] = skill_in_request(request)
+                    observation["model_requests"] = observation.get("model_requests", 0) + 1
             connection = HTTPSConnection("api.deepseek.com", timeout=180)
             try:
                 connection.request(self.command, self.path, body=body, headers={
@@ -409,6 +410,7 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
               "case": case_id, "sample": sample, "level": case["level"], "harness": args.harness, "harness_version": agent_version,
               "model": MODEL, "effort": EFFORT, **limits, "started_at": started_at,
               "skill": not args.without_skill, "skill_in_first_request": observation.get("skill_in_first_request"),
+              "model_requests": observation.get("model_requests", 0),
               "exit_code": exit_code,
               "docker_image": args.docker_image, "isolated_network": bool(args.docker_image), "model_relay": True,
               "timeout": timed_out, "landscape_version": version, "openapi_sha256": spec_hash,
@@ -419,7 +421,7 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
     (out / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=2))
     (out / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
     summary = {key: report[key] for key in ("case", "sample", "harness", "skill", "skill_in_first_request",
-                                           "rounds", "tool_calls", "completed", "pending_question", "timeout",
+                                           "model_requests", "tool_calls", "completed", "pending_question", "timeout",
                                            "missing_reads", "missing_reads_after_write", "device_matches_after_write",
                                            "expected_write_saved", "dns_preserved", "dns_checks_after_write",
                                            "write_outcome_verified", "openapi_fetches")}

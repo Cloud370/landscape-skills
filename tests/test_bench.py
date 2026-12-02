@@ -14,7 +14,9 @@ from threading import Thread
 from unittest.mock import patch
 from urllib.parse import unquote, urlsplit
 
-from bench import CASES, check_actions, measure, missing_operations, run_case, skill_in_request, valid_session
+from bench import (
+    CASES, EFFORT, MODEL, check_actions, measure, missing_operations, model_relay, run_case, skill_in_request, valid_session,
+)
 from docker_loopback import forward_ports
 from mock_router import MEDIA_DOMAIN, MEDIA_IP, PC, RESERVED_ADDRESS, TOKEN, TV, WAN, make_router
 
@@ -48,11 +50,11 @@ def serve_fixture(spec, scenario, **options):
             thread.join()
 
 
-def request(port, method, path, body=None, *, media="application/json"):
+def request(port, method, path, body=None, *, media="application/json", token=TOKEN):
     connection = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
         connection.request(method, path, None if body is None else json.dumps(body),
-                           {"Content-Type": media, "Authorization": "Bearer " + TOKEN})
+                           {"Content-Type": media, "Authorization": "Bearer " + token})
         result = connection.getresponse()
         content = result.read()
         return result.status, json.loads(content) if content else None
@@ -106,6 +108,22 @@ class SkillPackage(unittest.TestCase):
 
 
 class CaseReport(unittest.TestCase):
+    def test_model_relay_counts_requests_and_keeps_the_first_skill_observation(self):
+        observation = {}
+        first = {"model": MODEL, "reasoning_effort": EFFORT, "messages": []}
+        second = {**first, "messages": [{"role": "user", "content": "<kuku_skill_catalog>\nlandscape-router\n"}]}
+        with patch("bench.HTTPSConnection") as upstream, model_relay("fixture-key", observation) as (url, token):
+            response = upstream.return_value.getresponse.return_value
+            response.status = 200
+            response.getheader.return_value = None
+            response.read1.return_value = b""
+            port = urlsplit(url).port
+            self.assertEqual(request(port, "GET", "/models", token=token)[0], 200)
+            self.assertEqual(observation, {})
+            self.assertEqual(request(port, "POST", "/chat/completions", first, token=token)[0], 200)
+            self.assertEqual(request(port, "POST", "/chat/completions", second, token=token)[0], 200)
+            self.assertEqual(observation, {"skill_in_first_request": False, "model_requests": 2})
+
     def test_repeat_index_stays_numeric_for_a_case_with_evidence(self):
         args = Namespace(harness="kuku", docker_image=None, without_skill=True, timeout=5,
                          skill_source=None, skill_sha256=None)
