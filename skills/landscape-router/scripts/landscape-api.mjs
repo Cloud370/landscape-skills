@@ -4,7 +4,7 @@ import https from 'node:https';
 import { isIP } from 'node:net';
 import { parseArgs } from 'node:util';
 
-const usage = `node landscape-api.mjs [options] info | spec | search [text ...] | describe ID | call ID | inspect lan/dns/wan
+const usage = `node landscape-api.mjs [options] info | spec | search [text ...] | describe ID [ID ...] | call ID | inspect lan/dns/wan
   --url URL            管理地址，默认读取 LANDSCAPE_URL
   --spec FILE          使用指定的 OpenAPI JSON
   --token-file FILE    Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN
@@ -70,6 +70,12 @@ function searchOperations(rows, query) {
       ({ method, path, operationId: operation.operationId, tags: operation.tags ?? [], summary: operation.summary ?? '' }));
 }
 
+function operationRow(rows, operationId) {
+  const matches = rows.filter(({ operation }) => operation.operationId === operationId);
+  if (matches.length !== 1) throw new Error(matches.length ? `operationId 重复 ${operationId}` : `规范中找不到 operationId ${operationId}`);
+  return matches[0];
+}
+
 function reference(spec, ref) {
   if (!ref.startsWith('#/')) throw new Error(`只支持规范内的引用 ${ref}`);
   let current = spec;
@@ -101,12 +107,11 @@ function parameters(spec, item, operation) {
   return [...result.values()];
 }
 
-function describe(spec, row, requestOnly) {
+function describe(spec, row, requestOnly, references) {
   const definition = requestOnly ? {
     operationId: row.operation.operationId, requestBody: row.operation.requestBody,
   } : row.operation;
   const operation = { ...definition, parameters: parameters(spec, row.item, row.operation) };
-  const references = Object.create(null);
   function collect(value) {
     if (!value || typeof value !== 'object') return;
     if (typeof value.$ref === 'string' && value.$ref.startsWith('#/') && !Object.hasOwn(references, value.$ref)) {
@@ -116,7 +121,7 @@ function describe(spec, row, requestOnly) {
     Object.values(value).forEach(collect);
   }
   collect(operation);
-  return { version: spec.info?.version ?? null, method: row.method, path: row.path, operation, references };
+  return { method: row.method, path: row.path, operation };
 }
 
 function pairs(entries = []) {
@@ -358,7 +363,8 @@ async function main() {
     },
   });
   if (args.help) return process.stdout.write(usage);
-  if (!['info', 'spec', 'search', 'describe', 'call', 'inspect'].includes(command) || (command !== 'search' && extra.length) ||
+  if (!['info', 'spec', 'search', 'describe', 'call', 'inspect'].includes(command) ||
+      (!['search', 'describe'].includes(command) && extra.length) ||
       (['info', 'spec'].includes(command) && argument !== undefined) || (['describe', 'call'].includes(command) && !argument)) {
     throw new Error('用 --help 查看 info、spec、search、describe、call 的用法');
   }
@@ -383,11 +389,14 @@ async function main() {
     const results = [argument, ...extra].map((query) => ({ query, operations: searchOperations(rows, query) }));
     return console.log(JSON.stringify({ version, results }));
   }
-  const matches = rows.filter(({ operation }) => operation.operationId === argument);
-  if (matches.length !== 1) throw new Error(matches.length ? `operationId 重复 ${argument}` : `规范中找不到 operationId ${argument}`);
-  const row = matches[0];
-  if (command === 'describe') return print(describe(spec, row, args['request-only']));
+  if (command === 'describe') {
+    const references = Object.create(null);
+    const results = [argument, ...extra].map((id) => describe(spec, operationRow(rows, id), args['request-only'], references));
+    const body = extra.length ? { results } : results[0];
+    return print({ version: spec.info?.version ?? null, ...body, references });
+  }
 
+  const row = operationRow(rows, argument);
   if (privateResponses.has(argument) && !args.output) throw new Error('该操作可能返回敏感配置或凭据，请用 --output 指定本机新文件');
   if (argument !== 'login_handler' && !(Array.isArray(row.operation.security) && !row.operation.security.length)) authorize(conn, args);
   const route = endpoint(spec, row, args);

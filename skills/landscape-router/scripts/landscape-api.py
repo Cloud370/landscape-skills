@@ -64,6 +64,14 @@ def search_operations(rows, query):
     return matches
 
 
+def operation_row(rows, operation_id):
+    matches = [row for row in rows if row[3]["operationId"] == operation_id]
+    if len(matches) != 1:
+        problem = "operationId 重复" if matches else "规范中找不到 operationId"
+        raise ValueError(f"{problem} {operation_id}")
+    return matches[0]
+
+
 def reference(spec, ref):
     if not ref.startswith("#/"):
         raise ValueError(f"只支持规范内的引用 {ref}")
@@ -95,12 +103,10 @@ def parameters(spec, item, operation):
     return list(result.values())
 
 
-def describe(spec, row, request_only):
+def describe(spec, row, request_only, references):
     path, method, item, operation = row
     definition = {key: operation[key] for key in ("operationId", "requestBody") if key in operation} if request_only else operation
     operation = {**definition, "parameters": parameters(spec, item, operation)}
-    references = {}
-
     def collect(value):
         if isinstance(value, dict):
             ref = value.get("$ref")
@@ -114,8 +120,7 @@ def describe(spec, row, request_only):
                 collect(child)
 
     collect(operation)
-    return {"version": spec.get("info", {}).get("version"), "method": method,
-            "path": path, "operation": operation, "references": references}
+    return {"method": method, "path": path, "operation": operation}
 
 
 def pairs(entries):
@@ -368,7 +373,7 @@ def arguments():
     parser = argparse.ArgumentParser(description="按 Landscape OpenAPI 找接口和发请求")
     parser.add_argument("command", choices=("info", "spec", "search", "describe", "call", "inspect"))
     parser.add_argument("argument", nargs="?", help="搜索词、operationId 或 inspect 的 lan/dns/wan")
-    parser.add_argument("extra", nargs="*", metavar="词", help="search 可继续传入多个搜索词")
+    parser.add_argument("extra", nargs="*", metavar="词或 ID", help="search 和 describe 支持多个参数")
     parser.add_argument("--url", help="管理地址，默认读取 LANDSCAPE_URL")
     parser.add_argument("--spec", help="使用指定的 OpenAPI JSON")
     parser.add_argument("--token-file", help="Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN")
@@ -383,7 +388,7 @@ def arguments():
     parser.add_argument("--content-type", help="--raw 的 Content-Type")
     parser.add_argument("--output", help="将响应写到新文件，默认输出原始响应")
     args = parser.parse_intermixed_args()
-    if (args.command != "search" and args.extra
+    if (args.command not in ("search", "describe") and args.extra
             or args.command in ("info", "spec") and args.argument is not None
             or args.command in ("describe", "call") and not args.argument):
         raise ValueError("用 --help 查看 info、spec、search、describe、call 的用法")
@@ -425,14 +430,15 @@ def main():
             result["operations"] = search_operations(rows, args.argument or "")
         return print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
 
-    matches = [row for row in rows if row[3]["operationId"] == args.argument]
-    if len(matches) != 1:
-        problem = "operationId 重复" if matches else "规范中找不到 operationId"
-        raise ValueError(f"{problem} {args.argument}")
-    row = matches[0]
     if args.command == "describe":
-        return print_json(describe(spec, row, args.request_only))
+        references = {}
+        results = [describe(spec, operation_row(rows, ident), args.request_only, references)
+                   for ident in (args.argument, *args.extra)]
+        result = {"version": spec.get("info", {}).get("version")}
+        result.update({"results": results} if args.extra else results[0])
+        return print_json({**result, "references": references})
 
+    row = operation_row(rows, args.argument)
     if args.argument in PRIVATE_RESPONSES and not args.output:
         raise ValueError("该操作可能返回敏感配置或凭据，请用 --output 指定本机新文件")
     if args.argument != "login_handler" and row[3].get("security") != []:

@@ -20,7 +20,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 在 Skill 目录用 Python 或 Node.js 运行随包 CLI，`inspect lan|dns|wan` 可以查对应模块。也可用 curl、wget 等通用 HTTP 客户端。参见 [命令示例](#查看状态或找接口)。
 
-同一任务要找几类接口时，每类选一个明确的关键词，放进同一次 `search`。例如 `python3 scripts/landscape-api.py search 'LAN Devices' 'DNS Service' 'WAN Link'`。方法、路径和操作名足够回答时直接使用搜索结果，需要字段时再用 `describe`。已下载实例规范时，后续命令用 `--spec` 复用。
+同一任务要找几类接口时，每类选一个明确的关键词，放进同一次 `search`。例如 `python3 scripts/landscape-api.py search 'LAN Devices' 'DNS Service' 'WAN Link'`。方法、路径和操作名足够回答时直接使用搜索结果，需要字段时用一次 `describe` 传入相关操作名。已下载实例规范时，后续命令用 `--spec` 复用。
 
 遇到缺接口、缺字段或无权限时，保留已经得到的证据，只为当前结论找替代证据。调用前按操作的实际效果判断授权范围。
 
@@ -101,7 +101,7 @@ python3 scripts/landscape-api.py call get_lan_devices
 ```
 
 - `inspect lan|dns|wan` 提供状态摘要并标注来源操作。用 `inspect lan --match TEXT` 筛选设备。查看 WAN 时，用 WAN Link ID 对照会话和路由。具体接口按实例 OpenAPI 查。
-- `info` 确认规范版本，`search 词 ...` 批量找接口，词组以引号包起来。用 `describe OPERATION_ID --request-only` 查路径参数和请求体。
+- `info` 确认规范版本，`search 词 ...` 批量找接口，词组以引号包起来。用 `describe OPERATION_ID ... --request-only` 查几个接口的参数和请求体。
 - `call OPERATION_ID` 用 `--path KEY=VALUE` 和 `--query KEY=VALUE` 传参，支持重复。JSON 用 `--json` 或 `--body FILE`。响应可能含凭据时用 `--output FILE`。超时或结果不明时先回读。
 - 可以用 curl 或 wget 下载 `$LANDSCAPE_URL/api/docs`，后续通过 `--spec FILE` 复用。已确认发布版时，亦可从对应的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取 `openapi.json`。
 

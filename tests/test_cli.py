@@ -183,10 +183,28 @@ class CLI(unittest.TestCase):
                 self.assertEqual([group["query"] for group in payload["results"]], list(queries))
                 self.assertEqual([[row["operationId"] for row in group["operations"]] for group in payload["results"]],
                                  [["change_device"], ["get_dns_service_status"], []])
-                extra = self.run_cli(cli, "describe", "change_device", "get_dns_service_status")
+                extra = self.run_cli(cli, "inspect", "lan", "dns")
                 self.assertNotEqual(extra.returncode, 0)
                 listing = self.run_cli(cli, "search")
                 self.assertEqual(len(json.loads(listing.stdout)["operations"]), 14)
+
+    def test_batch_describe_shares_references_and_loads_spec_once(self):
+        for cli in CLIENTS:
+            with self.subTest(runtime=cli[0]):
+                with patch.object(Router, "do_GET", autospec=True, side_effect=Router.do_GET) as get:
+                    result = self.run_cli(cli, "describe", "change_device", "--request-only", "login_handler")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([call.args[0].path for call in get.call_args_list], ["/router/api/docs"])
+                payload = json.loads(result.stdout)
+                self.assertEqual(payload["version"], "0.26.fixture")
+                self.assertEqual([(row["path"], row["operation"]["operationId"]) for row in payload["results"]],
+                                 [("/device/{id}", "change_device"), ("/login", "login_handler")])
+                self.assertEqual([row["operation"]["requestBody"] for row in payload["results"]], [REQUEST, REQUEST])
+                self.assertEqual(payload["references"], {"#/components/schemas/Input": SPEC["components"]["schemas"]["Input"]})
+                missing = self.run_cli(cli, "describe", "change_device", "operation_missing")
+                self.assertNotEqual(missing.returncode, 0)
+                self.assertEqual(missing.stdout, b"")
+                self.assertIn(b"operation_missing", missing.stderr)
 
     def test_json_call_and_path_encoding(self):
         for cli in CLIENTS:
