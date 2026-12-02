@@ -16,6 +16,7 @@ import secrets
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -418,8 +419,8 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
               "fixture_sha256": FIXTURE_SHA256 if case.get("mock") else None,
               "seconds": round(time.monotonic() - started, 2), **check_actions(case, requests, state),
               "rubric": case["expect"]}
-    (out / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=2))
-    (out / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
+    (out / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     summary = {key: report[key] for key in ("case", "sample", "harness", "skill", "skill_in_first_request",
                                            "model_requests", "tool_calls", "completed", "pending_question", "timeout",
                                            "missing_reads", "missing_reads_after_write", "device_matches_after_write",
@@ -470,6 +471,8 @@ def main():
             environment = "docker" if case.get("docker_only") else case.get("version", "offline")
             print(case["level"], case_id, environment, case["title"])
         return
+    if sys.platform == "win32":
+        execute.error("请在 Linux 或 WSL 中运行 Agent benchmark")
     selected = ordered if args.case == "all" else [args.case]
     if not args.docker_image:
         if args.case != "all" and CASES[args.case].get("docker_only"):
@@ -532,4 +535,6 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     main()

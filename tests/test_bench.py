@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import socket
+import socketserver
 import sys
 import tempfile
 import unittest
@@ -138,11 +139,12 @@ class CaseReport(unittest.TestCase):
             report = run_case(args, case_id, out, scratch, "kuku", "test", {}, {},
                               ("http://127.0.0.1:8080", "test"), {"skill_in_first_request": False}, sample=2)
             self.assertEqual(report["sample"], 2)
-            self.assertEqual(json.loads((out / "result.json").read_text())["sample"], 2)
+            self.assertEqual(json.loads((out / "result.json").read_text(encoding="utf-8"))["sample"], 2)
             for name, evidence in CASES[case_id]["evidence"].items():
-                self.assertEqual((scratch / "work" / "evidence" / name).read_text(), evidence + "\n")
+                self.assertEqual((scratch / "work" / "evidence" / name).read_text(encoding="utf-8"), evidence + "\n")
 
 
+@unittest.skipUnless(hasattr(socketserver, "ThreadingUnixStreamServer"), "Unix socket server unavailable")
 class DockerLoopback(unittest.TestCase):
     def test_socket_forwards_request_to_selected_port(self):
         with serve_fixture(WRITE_SPEC, "change-wan") as (port, requests, _), tempfile.TemporaryDirectory() as root:

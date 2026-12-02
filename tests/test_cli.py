@@ -5,6 +5,7 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -13,7 +14,7 @@ from unittest.mock import patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/landscape-router/scripts"
-CLIENTS = (("python3", SCRIPTS / "landscape-api.py"), ("node", SCRIPTS / "landscape-api.mjs"))
+CLIENTS = ((sys.executable, SCRIPTS / "landscape-api.py"), ("node", SCRIPTS / "landscape-api.mjs"))
 WAN1 = "265a788c-ce2d-426d-9062-c13c44b60a06"
 WAN2 = "10c55eba-97e8-43e8-a8f5-ff7064f75246"
 FIXTURE_LINK_PASSWORD = "fixture-link-password"
@@ -220,6 +221,21 @@ class CLI(unittest.TestCase):
                 request = json.loads(self.run_cli(cli, "describe", "change_device", "--request-only").stdout)
                 self.assertEqual(request["operation"]["requestBody"], REQUEST)
                 self.assertEqual(request["references"], desc["references"])
+
+    def test_cli_emits_utf8_under_legacy_stdio_encoding(self):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"PYTHONIOENCODING": "cp1252"}):
+            source = Path(root) / "spec.json"
+            source.write_text(json.dumps({**SPEC, "paths": {
+                "/dns": {"get": {"operationId": "lookup", "summary": "DNS 中文摘要"}},
+            }}), encoding="utf-8")
+            for cli in CLIENTS:
+                with self.subTest(runtime=cli[0]):
+                    found = self.run_cli(cli, "--spec", source, "search", "DNS")
+                    self.assertEqual(found.returncode, 0, found.stderr)
+                    self.assertEqual(json.loads(found.stdout.decode("utf-8"))["operations"][0]["summary"], "DNS 中文摘要")
+                    missing = self.run_cli(cli, "--spec", source, "describe", "nosuch")
+                    self.assertEqual(missing.returncode, 1)
+                    self.assertIn("规范中找不到 operationId nosuch", missing.stderr.decode("utf-8"))
 
     def test_batch_search_reads_spec_once_and_groups_matches(self):
         queries = ("LAN Devices", "GET_DNS_SERVICE_STATUS", "不存在的接口")
