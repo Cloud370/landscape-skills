@@ -1,40 +1,36 @@
 # Landscape Router Skill
 
-**用日常说法，让 Agent 帮你查询、配置和排查 Landscape。**
+安装后，Agent 可以帮你查询 Landscape 的运行状态、排查网络故障和调整配置。开发者也可以用它查 API 定义、定位对应版本的源码。
 
-[Landscape 主仓库](https://github.com/ThisSeanZhang/landscape) · [官方中文文档](https://landscape.whileaway.dev/zh/) · [Agent Bench](tests/agent-e2e.md)
+[Landscape 主仓库](https://github.com/ThisSeanZhang/landscape) · [官方中文文档](https://landscape.whileaway.dev/zh/)
 
-这个 Skill 面向已经部署 Landscape 的用户，也供开发者查 API 和定位源码。它让 Agent 沿设备、地址、DNS 和出口之间的关系找到当前缺的证据。
-
-## 第一次使用
-
-发布后可安装到当前用户的 Skill 目录。
+## 安装
 
 ```sh
-npx skills add landscape-router/landscape-skills --skill landscape-router -g
+npx skills add landscape-router/landscape-skills
 ```
 
-手动安装时，把整个 `skills/landscape-router/` 目录复制到所用 Agent 的 Skill 目录。
+默认安装到当前项目。要在多个项目中使用，在命令末尾加 `-g`。手动安装时，把整个 `skills/landscape-router/` 目录复制到 Agent 的 Skill 目录。
 
-安装后可以直接问「家里连上 Wi-Fi 但上不了网，帮我看看」「给 NAS 固定个地址」或「管理页面打不开，能从主机上帮我看一下吗？」
+## 开始使用
 
-| 用到哪里 | 可以提供什么 |
+- 家里连得上 Wi-Fi，但上不了网，帮我看看。
+- 给 NAS 固定个 IP 地址。
+- 管理页面打不开，能从主机上帮我看看服务还在不在吗？
+
+| 任务 | 可以提供的信息 |
 | --- | --- |
-| 查询实例版本、接口和现网状态 | 平时在浏览器里打开的完整管理地址。缺少时 Agent 会问。也可以在启动 Agent 前设置 `LANDSCAPE_URL`。 |
-| 查询需要登录的信息或修改配置 | 对应实例已有的会话。可以把本机会话文件的路径告诉 Agent，或设置 `LANDSCAPE_TOKEN_FILE`。 |
-| 管理页不可用，需要查主机服务 | 已经配置好的 SSH 别名或 `user@host`。如果从主机的本机终端操作，可以直接查。 |
+| 查询版本、API 或运行状态 | 平时在浏览器里打开的完整管理地址。也可以提前设置 `LANDSCAPE_URL`。缺少地址时，Agent 会询问。 |
+| 查询需要登录的信息或修改配置 | 本机已有的会话文件路径，也可以通过 `LANDSCAPE_TOKEN_FILE` 提供。 |
+| 管理页面打不开，需要检查主机 | 已配置的 SSH 别名或 `user@host`。如果 Agent 就在主机上运行，可以查本机。 |
 
 随包 CLI 任选 Python 3.10+ 或 Node.js 22+，也可用 curl、wget。主机检查使用普通 SSH 或本机终端。[Skill 入口](skills/landscape-router/SKILL.md) · [API、会话与证书](skills/landscape-router/SKILL.md#连接和取证) · [进阶参考](skills/landscape-router/references/advanced.md)
 
 ## 在 Landscape 主仓使用
 
-在 Landscape 源码目录执行项目级安装，便可让处理该代码库的 Agent 使用同一个 Skill。
+在 Landscape 源码目录运行上面的安装命令，Skill 会安装到项目的 `.agents/skills/`。团队可以提交生成的 `skills-lock.json`，其他成员用 `npx skills install --frozen-lockfile` 恢复并校验锁定的内容。[skills CLI 命令说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
 
-```sh
-npx skills add landscape-router/landscape-skills --skill landscape-router
-```
-
-项目级安装将 Skill 放到 `.agents/skills/`。如果 Agent 要求确认项目可信，按提示确认后使用。主仓维护者可以提交 `skills-lock.json`，让团队用 `npx skills install --frozen-lockfile` 恢复选定版本。排查已部署实例时以实例的 OpenAPI 和运行状态为准。定位源码时按版本或提交对照 Landscape 主仓。[Landscape 主仓库](https://github.com/ThisSeanZhang/landscape) · [项目级安装说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
+排查部署问题时以实例的 OpenAPI 和运行状态为准。需要查源码时，按部署版本或提交找到对应实现。
 
 ## 维护和验收
 
