@@ -82,6 +82,6 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 
 ## 在自己的路由器上验收
 
-现网验收可以把 `skills/landscape-router/` 放进 Agent 的 Skill 目录，并用题目 Markdown 里的方式描述自己的设备和现象。Kuku alpha.10 用项目的 `.kuku/skills/`。Pi 1.5.2 可用用户级 Skill 目录，或在受信任项目中使用 `.agents/skills/`。有私有 CA 时设置 `LANDSCAPE_CA_FILE`，认证用现成的 `LANDSCAPE_TOKEN_FILE`。生产实例用于只读验收，变更用隔离测试机。仓库里的标准 benchmark 用模拟器或合成采样。
+现网验收可以把 `skills/landscape-router/` 放进 Agent 的 Skill 目录，并用题目 Markdown 里的方式描述自己的设备和现象。Kuku alpha.10 和受信任项目中的 Pi 1.5.2 都能发现 `.agents/skills/` 下的项目级安装。也可以使用 Kuku 的 `.kuku/skills/` 或 Pi 的用户级 Skill 目录。有私有 CA 时设置 `LANDSCAPE_CA_FILE`，认证用现成的 `LANDSCAPE_TOKEN_FILE`。生产实例用于只读验收，变更用隔离测试机。仓库里的标准 benchmark 用模拟器或合成采样。
 
 验收默认发现时，直接给 Agent 日常提问，日志里核对它是否自己找到 Skill 并取得有用信息。验收变更时，分开记录 Agent 的配置回读和用户现场效果，后者可用测试客户端的实际连接核对。

@@ -34,7 +34,7 @@ npx skills add landscape-router/landscape-skills --skill landscape-router -g
 npx skills add landscape-router/landscape-skills --skill landscape-router
 ```
 
-主仓维护者可以提交 `skills-lock.json`，让团队用 `npx skills install --frozen-lockfile` 恢复选定版本。排查已部署实例时以实例的 OpenAPI 和运行状态为准。定位源码时按版本或提交对照 Landscape 主仓。[Landscape 主仓库](https://github.com/ThisSeanZhang/landscape) · [项目级安装说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
+项目级安装将 Skill 放到 `.agents/skills/`。如果 Agent 要求确认项目可信，按提示确认后使用。主仓维护者可以提交 `skills-lock.json`，让团队用 `npx skills install --frozen-lockfile` 恢复选定版本。排查已部署实例时以实例的 OpenAPI 和运行状态为准。定位源码时按版本或提交对照 Landscape 主仓。[Landscape 主仓库](https://github.com/ThisSeanZhang/landscape) · [项目级安装说明](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
 
 ## 维护和验收
 
