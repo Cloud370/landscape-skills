@@ -4,7 +4,7 @@
 
 ## 运行
 
-在仓库根目录运行。需要 Python 3.10+、对应的 Agent CLI 和环境变量 `DEEPSEEK_API_KEY`。已验证的 CLI 版本是 Kuku `0.1.0-alpha.10` 和 Pi `1.5.2`。两边都通过本地中转调用 DeepSeek 官方 API，使用同一个 `deepseek-flash` 和 `high`，每题使用新会话和新工作目录。官方已将旧的 `deepseek-v4-flash` 请求切到 V4.1 Flash。对照两次结果时核对运行日期和该日期的模型版本。 [DeepSeek 模型列表](https://api-docs.deepseek.com/quick_start/pricing/)
+在 Linux 或 WSL 中从仓库根目录运行 benchmark。原生 Windows 可以用 `python tests/bench.py list` 查看题目。运行 Agent 需要 Python 3.10+、对应的 Agent CLI 和环境变量 `DEEPSEEK_API_KEY`。已验证的 CLI 版本是 Kuku `0.1.0-alpha.10` 和 Pi `1.5.2`。两边都通过本地中转调用 DeepSeek 官方 API，使用同一个 `deepseek-flash` 和 `high`，每题使用新会话和新工作目录。官方已将旧的 `deepseek-v4-flash` 请求切到 V4.1 Flash。对照两次结果时核对运行日期和该日期的模型版本。 [DeepSeek 模型列表](https://api-docs.deepseek.com/quick_start/pricing/)
 
 Kuku 可以使用已构建的 `kuku`，再用 `--binary` 指定路径。Pi 1.5.2 可用 `npm install -g @earendil-works/pi-coding-agent@1.5.2` 安装，需要 Node.js 22.19+。本机直接启动适合冒烟测试。正式 A/B 用下方的 Docker 模式，避免 Agent 从宿主机找到 Skill 或题库。
 

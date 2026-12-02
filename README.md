@@ -57,7 +57,7 @@ python3 -m unittest discover -s tests
 python3 tests/bench.py list
 ```
 
-本地测试需要 Python 3.10+ 和 Node.js 22+，通过回环 HTTP 覆盖两套 CLI 和模拟器，不需要路由器或模型密钥。确认各脚本可直接从安装后的 Skill 目录运行，文档中的相对链接也随包可用。
+本地测试需要 Python 3.10+ 和 Node.js 22+，通过回环 HTTP 覆盖两套 CLI 和模拟器，不需要路由器或模型密钥。原生 Windows 用 `python` 执行上面两条命令，缺少 Unix 套接字服务时会跳过对应的转发测试。运行 Agent benchmark 用 Linux 或 WSL。可以在任意工作目录通过绝对路径调用随包 CLI。
 
 更改产品行为说明时，记录验证所用的 Landscape 版本或提交。如果对应 `main` 和 `dev` 的行为不同，按分支或发布版说明差异。CLI 用实例提供的规范检查可用操作，版本号帮助定位对应源码。
 

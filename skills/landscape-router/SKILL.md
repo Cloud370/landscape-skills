@@ -15,16 +15,16 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 - **认证**在查询需要登录时复用 `LANDSCAPE_TOKEN_FILE` 或 `--token-file` 指定的会话。确认入口后，缺会话再问用户已有会话文件的路径。私有 CA 或自签证书可用 `LANDSCAPE_CA_FILE` 或 `--ca`，使用证书覆盖的管理地址。凭据留在原主机。[登录、证书和手工调用](references/transport.md)
 - **主机排查**使用已授权的本机终端或普通 SSH。还缺主机入口时问 SSH 别名或 `user@host`，自定义端口按需给出。从主机用 `ss -ltn`、`ps -eo pid,comm` 查监听和进程，再按实际安装方式查服务和近期日志。从当前环境无法连接时给用户可执行的只读检查。
 
-随包 CLI 从 Skill 目录运行，Python 3.10+ 和 Node.js 22+ 任选一种。也可用 curl 或 wget。用户只想确认版本和功能时，用 `info` 和 `search` 匿名读取实例的 `/api/docs`。用 `describe --request-only` 看操作声明和继承的认证要求。用户要看现网状态时再查实际数据。版本号用于对照发布版和源码。
+随包 CLI 支持 Python 3.10+ 和 Node.js 22+，也可用 curl 或 wget。把示例中的 `<Skill 目录>` 换成已加载的 `SKILL.md` 所在目录的绝对路径。Windows 上可用 `python`。用户只想确认版本和功能时，用 `info` 和 `search` 匿名读取实例的 `/api/docs`。用 `describe --request-only` 看操作声明和继承的认证要求。用户要看现网状态时再查实际数据。版本号用于对照发布版和源码。
 
 ```sh
-python3 scripts/landscape-api.py inspect dns wan
-node scripts/landscape-api.mjs search 'LAN Devices' 'DNS Service' 'WAN Link'
-python3 scripts/landscape-api.py describe trace_flow_match trace_verdict --request-only
+python3 "<Skill 目录>/scripts/landscape-api.py" inspect dns wan
+node "<Skill 目录>/scripts/landscape-api.mjs" search 'LAN Devices' 'DNS Service' 'WAN Link'
+python3 "<Skill 目录>/scripts/landscape-api.py" describe trace_flow_match trace_verdict --request-only
 ```
 
 - `inspect lan --match TEXT` 筛选设备并显示绑定 ID。`inspect dns` 汇总服务、上游和可用的 Flow 状态。`inspect wan` 显示会话和默认路由，可用 WAN Link ID 对照。需要多类状态时，在同一次 `inspect` 传入对应主题。`--match` 只筛选 LAN 设备。
-- `search` 一次传入几类相关关键词。路径和操作名足够使用时直接用。有字段问题时用同一次 `describe OPERATION_ID ... --request-only` 查相关请求。多步查询同一实例时用 `python3 scripts/landscape-api.py spec > landscape-openapi.json` 存下规范，后面的命令用 `--spec landscape-openapi.json`。
+- `search` 一次传入几类相关关键词。路径和操作名足够使用时直接用。有字段问题时用同一次 `describe OPERATION_ID ... --request-only` 查相关请求。多步查询同一实例时，把 `spec` 的 UTF-8 输出保存到本机文件，后面的命令用 `--spec FILE`。
 - `call OPERATION_ID` 支持 `--path KEY=VALUE`、`--query KEY=VALUE`，可重复。JSON 用 `--json` 或 `--body FILE`。含凭据的响应保存在本机新文件，用 `--output FILE`。也可从实例或该版本的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取得规范。特殊请求见 [API 连接与特殊请求](references/transport.md)。[定位源码](references/advanced.md#定位源码)
 
 ## 用户的说法和产品功能

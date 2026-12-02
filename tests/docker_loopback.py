@@ -5,7 +5,7 @@ from pathlib import Path
 from select import select
 import shutil
 import socket
-from socketserver import BaseRequestHandler, ThreadingTCPServer, ThreadingUnixStreamServer
+from socketserver import BaseRequestHandler, ThreadingTCPServer
 import subprocess
 import sys
 from threading import Thread
@@ -57,6 +57,8 @@ def socket_path(port):
 
 @contextmanager
 def forward_ports(runtime, ports):
+    from socketserver import ThreadingUnixStreamServer
+
     script = runtime / "docker_loopback.py"
     shutil.copyfile(__file__, script)
     with ExitStack() as stack:
