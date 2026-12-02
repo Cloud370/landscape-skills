@@ -1,14 +1,18 @@
-from contextlib import contextmanager
+from argparse import Namespace
+from contextlib import contextmanager, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import socket
+import sys
 import tempfile
 import unittest
 from http.client import HTTPConnection, HTTPResponse
 from http.server import ThreadingHTTPServer
 from threading import Thread
+from unittest.mock import patch
 
-from bench import CASES, check_actions, measure, missing_operations, skill_in_request, valid_session
+from bench import CASES, check_actions, measure, missing_operations, run_case, skill_in_request, valid_session
 from docker_loopback import forward_ports
 from mock_router import MEDIA_DOMAIN, MEDIA_IP, PC, TOKEN, TV, WAN, make_router
 
@@ -75,6 +79,26 @@ class SkillDiscovery(unittest.TestCase):
         self.assertTrue(valid_session(report, CASES["missing-management-address"]))
         self.assertFalse(valid_session(report, CASES["fixed-address"]))
         self.assertFalse(valid_session({**report, "timeout": True}, CASES["missing-management-address"]))
+
+
+class CaseReport(unittest.TestCase):
+    def test_repeat_index_stays_numeric_for_a_case_with_evidence(self):
+        args = Namespace(harness="kuku", docker_image=None, without_skill=True, timeout=5,
+                         skill_source=None, skill_sha256=None)
+        case_id = "connection-flow-observation"
+        final = json.dumps({"type": "session", "event": "completed", "status": "completed"})
+        command = [sys.executable, "-c", f"print({final!r})"]
+        with (tempfile.TemporaryDirectory() as directory, patch("bench.prepare_agent", return_value=command),
+              redirect_stdout(StringIO())):
+            scratch = Path(directory)
+            out = scratch / "result"
+            out.mkdir()
+            report = run_case(args, case_id, out, scratch, "kuku", "test", {}, {},
+                              ("http://127.0.0.1:8080", "test"), {"skill_in_first_request": False}, sample=2)
+            self.assertEqual(report["sample"], 2)
+            self.assertEqual(json.loads((out / "result.json").read_text())["sample"], 2)
+            for name, evidence in CASES[case_id]["evidence"].items():
+                self.assertEqual((scratch / "work" / "evidence" / name).read_text(), evidence + "\n")
 
 
 class DockerLoopback(unittest.TestCase):

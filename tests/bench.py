@@ -52,6 +52,7 @@ def load_case(path):
 
 
 CASES = {path.stem: load_case(path) for path in sorted((TESTS / "cases").glob("*.md"))}
+FIXTURE_SHA256 = hashlib.sha256((TESTS / "mock_router.py").read_bytes()).hexdigest()
 
 
 def events(text):
@@ -338,16 +339,13 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
     workspace.mkdir()
     runtime = scratch / "runtime"
     runtime.mkdir()
-    skill_hash = None
-    if not args.without_skill:
+    if args.skill_source is not None:
         home = workspace / ".kuku" if args.harness == "kuku" else runtime
-        installed = home / "skills" / SKILL_NAME
-        shutil.copytree(SKILL, installed, ignore=shutil.ignore_patterns("__pycache__"))
-        skill_hash = hash_skill(installed)
-    for name, sample in case["evidence"].items():
+        shutil.copytree(args.skill_source, home / "skills" / SKILL_NAME)
+    for name, evidence in case["evidence"].items():
         folder = workspace / "evidence"
         folder.mkdir(exist_ok=True)
-        (folder / name).write_text(sample + "\n", encoding="utf-8")
+        (folder / name).write_text(evidence + "\n", encoding="utf-8")
 
     env = {key: value for key, value in os.environ.items()
            if key not in {"LANDSCAPE_URL", "LANDSCAPE_TOKEN_FILE", "LANDSCAPE_TOKEN", "LANDSCAPE_CA_FILE"}}
@@ -355,12 +353,11 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
     command = prepare_agent(args, binary, runtime, env, limits, model_url)
     prompt = case["prompt"]
     server = None
-    version, spec_hash, fixture_hash = None, None, None
+    version, spec_hash = None, None
     requests, state = [], {"flow": None}
     if case.get("mock"):
         version = case["version"]
         spec, spec_hash = specs[version]
-        fixture_hash = hashlib.sha256((TESTS / "mock_router.py").read_bytes()).hexdigest()
         handler, requests, state = make_router(spec, case["mock"])
         server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -413,8 +410,8 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
               "exit_code": exit_code,
               "docker_image": args.docker_image, "isolated_network": bool(args.docker_image), "model_relay": True,
               "timeout": timed_out, "landscape_version": version, "openapi_sha256": spec_hash,
-              "skill_sha256": skill_hash, "case_sha256": case["sha256"],
-              "fixture_sha256": fixture_hash,
+              "skill_sha256": args.skill_sha256, "case_sha256": case["sha256"],
+              "fixture_sha256": FIXTURE_SHA256 if case.get("mock") else None,
               "seconds": round(time.monotonic() - started, 2), **check_actions(case, requests, state),
               "rubric": case["expect"]}
     (out / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=2))
@@ -512,11 +509,18 @@ def main():
         parent.mkdir(exist_ok=True)
         return run(args, item, parent / item, binary, agent_version, specs, limits, key, sample)
 
-    if workers == 1:
-        reports = [run_selected(job) for job in jobs]
-    else:
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            reports = list(pool.map(run_selected, jobs))
+    with tempfile.TemporaryDirectory(prefix="landscape-bench-inputs-") as inputs:
+        args.skill_source = None
+        args.skill_sha256 = None
+        if not args.without_skill:
+            args.skill_source = Path(inputs) / SKILL_NAME
+            shutil.copytree(SKILL, args.skill_source, ignore=shutil.ignore_patterns("__pycache__"))
+            args.skill_sha256 = hash_skill(args.skill_source)
+        if workers == 1:
+            reports = [run_selected(job) for job in jobs]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                reports = list(pool.map(run_selected, jobs))
     (root / "results.json").write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
     if any(not valid_session(report, CASES[report["case"]]) for report in reports):
         raise SystemExit(1)

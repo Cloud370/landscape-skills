@@ -20,7 +20,7 @@ python3 tests/bench.py run multi-flow-geo --harness pi
 
 要测 Skill 的帮助，先在同一 harness 上跑带 Skill 与 `--without-skill` 两组。要排查 harness 的影响，用同一份 Skill 分别跑 Kuku 和 Pi。比较两版 Skill 或两组结果时用同一题、模型和档位，并核对 OpenAPI 的 SHA-256。一次模型采样只能说明当次表现，重要回归可重复几次。
 
-用 `--repeat 3` 为每道选中的题跑三次独立样本，可以和 `--jobs` 一起使用。每次仍用新会话、工作区和路由器状态，结果放在 `sample-1`、`sample-2`、`sample-3` 下。对照时用同样的重复数。
+用 `--repeat 3` 为每道选中的题跑三次独立样本，可以和 `--jobs` 一起使用。每次仍用新会话、工作区和路由器状态，结果放在 `sample-1`、`sample-2`、`sample-3` 下。单次运行中的所有样本使用启动时的同一份 Skill。对照时用同样的重复数，比较两套 harness 时核对结果里的 `skill_sha256`。
 
 `--without-skill` 省略安装本仓库的 Skill，harness 使用与带 Skill 组相同的工具参数。宿主机已配置同名 Skill 时，直接运行的对照组可能也会发现它，此时用 Docker 复跑。
 
