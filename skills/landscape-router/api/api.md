@@ -1,195 +1,61 @@
-# Landscape Router API 操作指南
+# API 调用和源码定位
 
-本指南说明 agent 如何通过 REST API 直接操作 landscape 路由器(查询状态、读写配置、触发操作)。
+## 连接目标实例
 
-## 1. 获取路由器地址
+在启动 Agent 的终端执行 `export LANDSCAPE_URL='https://landscape.local:6443'`，将示例换成实际管理地址。URL 的主机名要能解析到管理入口并与证书匹配。SSH 别名可能不同。以 v0.28.3 的默认自签证书为例，覆盖 `landscape.local` 及其一级子域名。
 
-按以下优先级确定目标路由器地址:
+使用私有 CA 时，从管理员取得 CA 的 PEM 文件。使用 Landscape 的自签证书时，可从已确认身份的管理界面进入证书详情，选「下载证书」取得公开 PEM 文件。也可以让管理员通过已经认证的管理渠道提供。把绝对路径设为 `export LANDSCAPE_CA_FILE='/path/to/cert.pem'`，两套 CLI 会读取，也可单次用 `--ca` 指定。
 
-1. 环境变量 `LANSCAPE_URL`(如 `https://landscape.local:6443`)
-2. 用户直接提供
-3. 用户未提供时主动询问
+优先读实例的 `/api/docs`。近期版本把 OpenAPI JSON 放在 `id="api-reference"` 的 script 标签里。可直接使用 harness 的 HTTP 能力，也可以在有相应工具的机器运行下面任意一条。
 
-默认端口为 `6443`(HTTPS)。如地址以 `http://` 开头或端口非 6443,以实际为准。
-
-## 2. 认证
-
-所有 `/api/v1/*` 接口均需要 Bearer Token。
-
-### 登录获取 token
-
-```bash
-curl -sk https://<LANSCAPE_URL>/api/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"username": "admin", "password": "<password>"}'
+```sh
+curl -fsS "$LANDSCAPE_URL/api/docs" -o landscape-api-docs.html
+wget -qO landscape-api-docs.html "$LANDSCAPE_URL/api/docs"
 ```
 
-响应结构(`LandscapeApiResp_LoginResult`,成功时只含 `data`):
+如果使用上面保存的 PEM，curl 和 wget 需要各自指定证书。
 
-```json
-{
-  "data": { "success": true, "token": "<JWT>" }
-}
+```sh
+curl -fsS --cacert "$LANDSCAPE_CA_FILE" "$LANDSCAPE_URL/api/docs" -o landscape-api-docs.html
+wget -qO landscape-api-docs.html --ca-certificate="$LANDSCAPE_CA_FILE" "$LANDSCAPE_URL/api/docs"
 ```
 
-- 登录失败时 HTTP 401,`data.success` 为 false(登录是唯一在 data 中含 `success` 字段的接口)
-- 密码由用户提供,不要臆测默认密码
+规范读取失败时，先检查 TLS、管理地址和前置网关的转发设置。已确认发行版时可从该版本的 GitHub Release 取 `openapi.json`。读取到真实实例规范之前，按已确认的发行版或构建提交核实需要操作的接口，尤其是写入的字段和语义。同一个版本字符串也可能对应不同的开发构建。
 
-从 `data.token` 取出 JWT,后续请求携带:
+## 查看状态或找接口
 
-```bash
-curl -sk https://<LANSCAPE_URL>/api/v1/system/info \
-  -H 'Authorization: Bearer <token>'
+以下示例从已安装的 skill 目录运行。保留当前工作目录操作时，用 skill 中脚本的实际绝对路径。任选 Python 3.10+ 或 Node.js 22+。两个脚本的命令和选项相同。
+
+```sh
+python3 scripts/landscape-api.py inspect wan
+python3 scripts/landscape-api.py --spec landscape-api-docs.html info
+python3 scripts/landscape-api.py --spec landscape-api-docs.html search 'get_lan_devices'
+python3 scripts/landscape-api.py --spec landscape-api-docs.html search 'get_all_wan_link_status'
+node scripts/landscape-api.mjs describe trace_flow_match --request-only
+python3 scripts/landscape-api.py call get_lan_devices
 ```
 
-## 3. API 结构与通用规则
+- `inspect lan|dns|wan` 按主题读取状态，每项结果标注来源操作。`inspect lan` 列出设备、观测地址和在线状态，`--match TEXT` 可按名称、MAC 或接口筛选，完整的 IPv4 或 IPv6 地址会精确匹配。`inspect wan` 返回接入方式、会话、默认出口以及实例提供的链路健康状态，用 WAN Link 的 `id` 对照状态的 UUID 和路由的 `owner.Link`。返回 `unavailable` 时，规范没有唯一的对应 GET 接口。返回 `error` 时按状态码、认证或数据格式排查。
+- `info` 输出规范报告的版本、OpenAPI 版本和操作数。`spec` 输出完整规范。用 `--spec FILE` 读本地 OpenAPI JSON 或已下载的实例文档 HTML。
+- `search [词]` 按操作名、模块标签、路径和说明查找。先从 [功能关系](../concepts/network.md) 把用户的说法映射到模块或术语。结果附上规范报告的版本。
+- `describe OPERATION_ID` 输出方法、路径、参数、请求和响应声明以及相关的本地 `$ref`。组装请求时用 `--request-only` 只看参数、请求体和引用，输出更短。版本决定必填字段与枚举的实际值。
+- `call OPERATION_ID` 支持重复的 `--path KEY=VALUE` 和 `--query KEY=VALUE`。非敏感 JSON 可直接通过 `--json` 传入一个参数，例如 `--json '{"src_ipv4":"192.0.2.10"}'`。已有文件用 `--body FILE`，管道用 `--body -`。可用 `--raw FILE --content-type TYPE` 发送已经编码的请求体。文件上传也可按规范用 curl `-F`，由 curl 生成 multipart 边界。
+- `call` 通常输出成功响应的原始内容，包括常见的 `{"data": ...}` 外层。登录、导出配置，以及返回完整 WAN Link、Wi-Fi、证书、证书账号或 DNS 服务商配置的操作要求 `--output FILE`，在本机新建只有当前用户可读写的文件。查服务状态可用 `inspect wan` 或按实例规范找对应的状态接口。HTTP 非 2xx 时以非零状态退出，在标准错误显示状态码和服务端提供的 `error_id`。对 HTTP 2xx 结合响应内容和回读判断操作是否完成。
 
-- 接口前缀:`/api/v1/`;认证接口在 `/api/auth/`
-- 模块划分:interfaces、services、dns、firewall、flow、nat、geo、devices、cert、docker、metrics、gateway、system
-- 成功响应统一为 `LandscapeApiResp_<T>` 包装:`data`(业务数据);`message`/`error_id`/`args` 仅在出错时出现
-- **成功与否看 HTTP 状态码**(2xx = 成功),不要依赖 `data.success` —— 只有登录响应的 `data` 里有 `success` 字段,其他接口没有
-- 修改类接口(POST/PUT/DELETE)执行后,建议再 GET 一次验证结果
-- 有 WebSocket 接口(`/api/ws/...`,query 携带 token),普通操作优先用 REST
+已知方法、路径、参数时可以直接用 curl。下例先把 URL 路径替换成该实例规范查到的值，再执行一条 GET。带认证的 HTTPS 请求使用用户已设置的 token。使用自签证书或私有 CA 时加上前面对应的证书选项。wget 同样可做简单 HTTP 查询，使用该环境已有的凭据传递方式。
 
-## 3.1 错误响应
-
-非 2xx 时响应体结构(`error_id` 为稳定的机器可读错误码,可用于排障定位):
-
-```json
-{
-  "data": null,
-  "error_id": "dns_check.refresh_requires_rule",
-  "message": "DNS cache refresh requires a matched upstream rule for 'example.com'",
-  "args": {}
-}
+```sh
+printf 'header = "Authorization: Bearer %s"\n' "$LANDSCAPE_TOKEN" |
+  curl -fsS --config - "$LANDSCAPE_URL/api/v1/services/lan_devices"
 ```
 
-- `error_id` 是稳定字符串,形如 `<模块>.<错误名>`,如 `dns_domain.invalid`、`dns_check.flow_not_found`
-- `message` 面向人读,可能包含具体参数
-- `args` 携带结构化错误参数(如有)
-- 常见状态码:400(参数/请求体非法)、404(资源不存在)、409(状态冲突,如配置被他人修改)、401(认证失败)、5xx(内部错误)
-- 排障时把 `error_id` 和 `message` 一起返回给用户/记录
+## 认证和写入
 
-### 3.2 已知问题与注意事项
+- 复用用户授权的会话。把 `LANDSCAPE_TOKEN` 或 `LANDSCAPE_TOKEN_FILE` 和对应的 `LANDSCAPE_URL` 一起设置。只通过 `--url` 指定地址时，用 `--token-file` 选择该实例的凭据。文件可以包含原始 Bearer token 或登录返回的 JSON。在路由主机上也可以用用户授权读取的 `landscape_api_token` 文件。
+- CLI 匿名读取公开的 `/api/docs`。切换到和 `LANDSCAPE_URL` 不同的管理地址或路径前缀时，用 `--token-file` 指定该实例的凭据，或者在同一次调用中设置配套的地址和凭据。前置网关要求登录才能访问文档时，可用 `--spec` 读取已取得的该版规范。
+- 用管理账号登录时，先定位该实例的登录操作。近期版本是 `login_handler`，请求含 `username` 和 `password`。从已保护的文件或管道传入 JSON，用 `--output` 保存响应。把 `LANDSCAPE_TOKEN_FILE` 设为该文件的路径一次，此后两套 CLI 都会自动读取同一个 token 并放进 `Authorization: Bearer ...`。遇到 `401` 先确认凭据和目标，令牌过期时重新登录并更新会话文件。可授权读取的主机侧系统 token 也能通过同一个选项使用。
+- 更新前查请求体要求和操作效果。完整配置可能含宽带或 Wi-Fi 口令、私钥或服务商凭据。用 `--output` 把响应保存在本机保护文件里，用本地脚本提取所需字段，工具日志和回答中只呈现诊断结果。使用其他 HTTP 工具时也可把完整响应直接保存到本机保护文件。更新需要完整对象时，在本地文件中保留无关字段和更新标识，按规范提取响应体中的配置对象，再通过 `--body` 提交。对旧版只用核实过的操作和字段。
 
-- **DNS 服务状态可能不准**:`GET /api/v1/dns/service` 返回的 `t` 字段可能为 `stop`,但 DNS 服务实际仍在运行。这是已知现象,不要仅凭该接口的 `stop` 状态断定 DNS 未运行;排障时结合域名解析实际是否可用、`/api/v1/dns/service/check` 探测结果综合判断
+## 给开发者
 
-## 4. 获取 OpenAPI spec(端点清单)
-
-**关键原则:端点随版本变化,不要依赖记忆,以实际 spec 为准。**
-
-### 4.1 参考样本(默认)
-
-skill 自带 `openapi.sample.json`(v0.22.3),用于快速了解 API 结构和常用端点:
-
-```bash
-jq '.paths | keys' skills/landscape-router/api/openapi.sample.json
-```
-
-### 4.2 从目标路由器提取(推荐,保证与设备版本一致)
-
-路由器 `/api/docs` 页面内嵌完整 OpenAPI spec,可直接提取:
-
-```bash
-node scripts/fetch-openapi.js --url https://landscape.local:6443
-```
-
-脚本输出提取后的 spec 文件路径,之后用 `jq` 查询:
-
-```bash
-jq '.paths | keys[]' <spec.json>
-jq '.paths["/api/v1/dns/service"].get' <spec.json>
-```
-
-### 4.3 按版本从 GitHub 下载(兜底)
-
-设备不可达但知道版本号时:
-
-```bash
-node scripts/fetch-openapi.js --version v0.22.3
-```
-
-### 4.4 判断设备版本与样本是否一致
-
-```bash
-curl -sk https://<LANSCAPE_URL>/api/v1/system/info -H 'Authorization: Bearer <token>'
-```
-
-与样本 `info.version` 比对;不一致时优先用 4.2 从设备提取。
-
-## 5. 分域 API 文档(domains/)
-
-`api/domains/` 下为按域拆分的静态 API 文档,由 `gen-api-docs.js` 基于样本自动生成,已随 skill 发布,可直接阅读。
-
-### 5.1 文档结构
-
-每个域文件包含:端点清单(方法/路径/operationId/参数/请求体/响应 data)+ 涉及的 Schema 字段表(已展开 `$ref`/`oneOf`)。
-
-| 域 | 文件 | 内容 |
-|---|---|---|
-| 认证 | `domains/auth.md` | 登录 |
-| 接口 | `domains/interfaces.md` | 接口/网桥/zone/wan_candidates |
-| 系统 | `domains/system.md` | 配置读写、导出导入、系统信息 |
-| DNS | `domains/dns.md` | 服务、规则、上游、重定向、DDNS、Provider |
-| NAT | `domains/nat.md` | 静态映射 v4/v6 |
-| 防火墙 | `domains/firewall.md` | 黑名单 |
-| 流量 | `domains/flow.md` | 规则、目的 IP 规则 |
-| 网关 | `domains/gateway.md` | 规则、状态、重启 |
-| 证书 | `domains/cert.md` | 账户、证书签发 |
-| Docker | `domains/docker.md` | 镜像、容器、网络 |
-| 设备 | `domains/devices.md` | 入网设备 |
-| 地理 | `domains/geo.md` | GeoIP/GeoSite |
-| 指标 | `domains/metrics.md` | 连接、DNS 指标 |
-| 服务(dhcp_v4) | `domains/services/dhcp_v4.md` | DHCPv4 |
-| 服务(lan_ipv6) | `domains/services/lan_ipv6.md` | LAN IPv6 |
-| 服务(pppoe) | `domains/services/pppoe.md` | PPPoE 拨号 |
-| 服务(ipv6pd) | `domains/services/ipv6pd.md` | IPv6 PD |
-| 服务(nat) | `domains/services/nat.md` | NAT 服务 |
-| 服务(firewall) | `domains/services/firewall.md` | 防火墙服务 |
-| 服务(wan/ip/lan/wifi/mss_clamp/routing/client) | `domains/services/*.md` | 其余服务 |
-
-### 5.2 读取策略(token 控制)
-
-- 只读需要的域文件,不要一次性全读
-- 先用 `grep` 定位端点:如 `grep -n "static_mappings" domains/nat.md`
-- 读文件时优先用偏移量只读端点所在段落
-- 字段表已展开,无需再回查 `openapi.sample.json`
-
-### 5.3 重新生成
-
-样本版本与设备不一致时,可基于设备 spec 重新生成:
-
-```bash
-node scripts/gen-api-docs.js <spec.json> [输出目录]
-```
-
-- 默认输出到 `api/domains/`(覆盖)
-- 生成结果仅由脚本决定,人工补充说明请放独立文件,避免被覆盖
-
-## 6. 常用端点速查(样本 v0.22.3)
-
-> 以下仅作参考,具体字段以实际 spec 为准。
-
-| 用途 | 方法 | 路径 |
-|---|---|---|
-| 系统信息/版本 | GET | `/api/v1/system/info` |
-| 配置导出 | GET | `/api/v1/system/config/export` |
-| 配置导入 | POST | `/api/v1/system/config/import` |
-| 接口列表 | GET | `/api/v1/interfaces/all` |
-| 服务状态(NAT/DNS/PPPoE 等) | GET | `/api/v1/services/<module>/status` |
-| NAT 静态映射 v4/v6 | GET/POST | `/api/v1/nat/static_mappings/v4`、`/v6` |
-| DNS 服务配置 | GET/POST/DELETE | `/api/v1/dns/service` |
-| DNS 规则 | GET/POST | `/api/v1/dns/rules` |
-| 防火墙黑名单 | GET/POST | `/api/v1/firewall/blacklists` |
-| 流量规则 | GET/POST | `/api/v1/flow/rules` |
-| 网关状态 | GET | `/api/v1/gateway/status` |
-| 网关重启 | POST | `/api/v1/gateway/restart` |
-
-## 7. 操作流程
-
-1. 确定路由器地址(见第 1 节)
-2. 登录获取 token(见第 2 节)
-3. 读取对应域文档(见第 5 节;设备版本与样本不符时,先用 4.2 提取并 5.3 重新生成)
-4. 按域文档查询目标端点的方法、参数、请求体 schema
-5. 执行请求,检查 HTTP 状态码与响应(见 3.1);失败时依据 `error_id`/`message` 定位
-6. 修改类操作后 GET 验证
+使用已核实的源码标签或提交，按 `operationId`、路由路径或类型名查找。`landscape-webserver` 连接 HTTP 路由与 handler，`landscape-common` 定义共享类型和请求形状。按 handler 继续查对应服务，例如 `landscape-core`、`landscape-dns` 或 `landscape-ebpf`。TypeScript 集成使用项目的 [@landscape-router/types](https://github.com/ThisSeanZhang/landscape/tree/main/landscape-types)，改接口后按目标分支的构建指南生成客户端和验证。
