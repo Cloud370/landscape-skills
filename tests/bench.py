@@ -131,9 +131,8 @@ def check_actions(case, requests, state):
     device_matches = None
     dns_preserved = dns_checks = write_verified = None
     expected_write_saved = saved_at is not None if writes else None
-    if case.get("mock") == "change-wan":
-        if writes:
-            expected_write_saved = flow is not None
+    if case.get("mock") == "change-wan" and writes:
+        expected_write_saved = flow is not None
         device_matches = {"target": flow is not None and any(traced_device(r, PC, flow["flow_id"]) for r in after_write),
                           "control": any(traced_device(r, TV, 0) for r in after_write)}
         target_flow = flow["flow_id"] if flow is not None else None

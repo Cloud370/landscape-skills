@@ -141,6 +141,14 @@ class DockerLoopback(unittest.TestCase):
 
 
 class RouterFixture(unittest.TestCase):
+    def test_read_only_case_can_reuse_a_write_fixture(self):
+        route = {"method": "GET", "path": "/routing/status", "operation": "get_routing_status", "status": 200}
+        case = {"mock": "change-wan", "read": ["get_routing_status"]}
+        report = check_actions(case, [route], {"flow": None})
+        self.assertEqual(report["missing_reads"], [])
+        self.assertIsNone(report["write_outcome_verified"])
+        self.assertIsNone(report["expected_write_saved"])
+
     def test_write_reports_follow_declared_operation_for_put(self):
         case = {"writes": ["update_setting"], "read_after_write": ["get_setting"]}
         write = {"method": "PUT", "path": "/thing/1", "operation": "update_setting", "status": 200}
