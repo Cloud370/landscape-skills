@@ -13,6 +13,8 @@ wget -qO landscape-api-docs.html --ca-certificate="$LANDSCAPE_CA_FILE" "$LANDSCA
 
 如果前置网关保护了 `/api/docs`，用 `--spec` 给 CLI 提供已经取得的匹配版本规范。近期页面将 OpenAPI JSON 嵌入 `id="api-reference"` 的 script 标签，随包 CLI 可以直接读取保存下来的 HTML。
 
+只有 SSH 入口时，在已授权的路由主机查管理进程、实际监听端口和安装配置，确认本机管理地址。可以在该主机用 curl 或 wget 读取规范。HTTPS 连本机地址时，可以用 curl 的 `--resolve` 将证书覆盖的管理名解析到本机，再用该证书或 CA 验证。需要认证的查询可从主机复用已有会话文件，凭据内容留在原主机。
+
 ## 会话文件与配置写入
 
 - 复用用户授权的会话。把 `LANDSCAPE_TOKEN` 或 `LANDSCAPE_TOKEN_FILE` 和对应的 `LANDSCAPE_URL` 一起设置。只通过 `--url` 指定地址时，用 `--token-file` 选择该实例的凭据。文件可以包含原始 Bearer token 或登录返回的 JSON。在路由主机上也可以用用户授权读取的 `landscape_api_token` 文件。
