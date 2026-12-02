@@ -9,17 +9,20 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 ## 交付用户要的结果
 
-- **问怎么做**给功能入口、必要条件和怎么确认生效。涉及配置看 [日常配置](#日常配置)，涉及安装看 [首次联网和主机维护](guides/internet-setup.md)。只有问到自己实例的现状时才连接实例。
+- **问怎么做**给功能入口、必要条件和怎么确认生效。涉及配置看 [日常配置](#日常配置)，涉及安装看 [部署和主机维护](references/advanced.md#部署和主机维护)。用户要查询或操作自己的实例时再连接。
 - **请你看看**从已知事实出发，只读查询当前缺的证据。结果足够时直接给结论和依据。还缺一个会改变结论的前提时，把它写进结论，并优先核对这一个前提。能从现场取到就查，只有用户能补充时再问。参见 [现网排障](#现网排障)。
 - **请你改好**确认要改变和保留的行为，查目标对象、共享范围和直接依赖，在授权内做最小变更。改后回读，核对目标、直接受影响的依赖和应保持原样的对象。能从实际入口测试就实测，只有管理 API 时查对应的运行态。告诉用户已核实到配置保存、运行态命中还是实际可用。目标有歧义、需要扩大范围或可能切断管理连接时，先确认。参见 [日常配置](#日常配置)。
 
 ## 取当前缺的证据
 
-有管理地址和会话时，可直接用随包 CLI 查对应模块。比如用 `python3 scripts/landscape-api.py inspect wan` 或 `node scripts/landscape-api.mjs inspect wan` 查看 WAN 接入方式、会话、默认出口和可用的链路健康信息。`inspect lan` 列出设备和观测到的地址，可加 `--match`。`inspect dns` 查 Landscape 的 DNS 服务状态。这里的路径相对于 Skill 目录，命令会从实例读取规范并复用凭据。只有管理地址时可先用 `info` 匿名查看实例规范。返回结果已经覆盖问题时，用它回答。
+- **查管理 API。** 优先用对话里给出的完整管理地址或已配置的 `LANDSCAPE_URL`。还缺地址时，在回复中直接问「你平时在浏览器用什么地址打开 Landscape？」等用户确认入口再连接。确认版本或接口时可先读公开规范。需要认证的查询复用对应实例的会话。缺会话时问用户能否提供 Agent 本机已有的会话文件路径。凭据内容保留在本机。
+- **查路由主机。** 用户要排查服务、监听端口，或管理入口已无法访问且需要从主机侧核对时，可使用已经授权的本机终端或普通 SSH。能使用 SSH 但缺入口时，在回复中问用户常用的 SSH 别名或 `user@host`，自定义端口按需补充。收到入口后再连接。当前环境无法执行相应命令时，给用户可以直接运行的只读检查。参见 [主机侧检查](#主机侧检查)。
+
+在 Skill 目录用 Python 或 Node.js 运行随包 CLI，`inspect lan|dns|wan` 可以查对应模块。也可用 curl、wget 等通用 HTTP 客户端。参见 [命令示例](#查看状态或找接口)。
 
 同一任务要找几类接口时，每类选一个明确的关键词，放进同一次 `search`。例如 `python3 scripts/landscape-api.py search 'LAN Devices' 'DNS Service' 'WAN Link'`。方法、路径和操作名足够回答时直接使用搜索结果，需要字段时再用 `describe`。已下载实例规范时，后续命令用 `--spec` 复用。
 
-用 curl、wget 或 harness 的 HTTP 工具也可以。从实例的 `GET /api/docs` 确认对应操作和字段。遇到缺接口、缺字段或无权限时，保留已经得到的证据，只为当前结论找替代证据。需要凭据时复用现有会话或让工具读取本机的凭据文件。调用前按操作的实际效果判断授权范围。找其他接口、核对版本或定位源码时看 [API 调用和源码定位](api/api.md)。
+遇到缺接口、缺字段或无权限时，保留已经得到的证据，只为当前结论找替代证据。调用前按操作的实际效果判断授权范围。
 
 ## 常见说法和功能关系
 
@@ -38,7 +41,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 1. 终端通过 LAN 接到路由器，地址、网关和 DNS 决定它把请求交给谁。路由器通过 WAN Link 接到上游。
 2. 有分流时，设备的源 IP、MAC 或设备绑定决定它关联的 Flow。设备清单的 `entry_id` 标识一条观测记录，`device_id` 引用已登记的设备绑定。按实例支持的字段分别查 IPv4 和 IPv6 的结果。近期版本的默认 Flow ID 为 `0`。调用 API 时按参数声明选择 Flow 的配置 UUID 或数字 `flow_id`。
-3. 访问域名通常先经过 DNS。Landscape 可以用 DNS 规则选上游，并用部分解析结果参与后续分流。DNS 或目的 IP 规则可以把流量交给另一个 Flow。没有规则改变出口时，沿用当前 Flow 的出口。DNS 参与选路时，判定按 Flow 和解析出的目标地址生效。同一 Flow 内多个域名用到同一个地址时，核对改动是否同时影响了它们。调整 DNS 规则与目的 IP 规则的优先级前，先确认该 DNS 动作会写入选路标记。例如在 v0.26.3 和 v0.28.3，`keep_going` 在未启用端口复用时不会给解析出的地址写入选路标记，已有目的 IP 规则仍可生效。用该版的规则追踪确认解析后的目标地址实际命中了什么。
+3. 访问域名通常先经过 DNS。Landscape 可以用 DNS 规则选上游，并用部分解析结果参与后续分流。DNS 或目的 IP 规则可以把流量交给另一个 Flow。没有规则改变出口时，沿用当前 Flow 的出口。DNS 参与选路时，判定按 Flow 和解析出的目标地址生效。同一 Flow 内多个域名用到同一个地址时，核对改动是否同时影响了它们。
 4. 出口确定之后仍有防火墙、NAT 和远端服务要验证。外网入站先验证公网到 WAN，再验证规则和 LAN 上的服务。同一线路的 WAN 地址与外部看到的出口地址不同，说明需要检查上游地址转换。要判断哪一段拦住入站，核对上游设备或观察同一次外部请求有没有到达 WAN。诊断里把运行态判定与客户端实测分别说清。
 
 从 [中文官方文档](https://landscape.whileaway.dev/zh/) 查功能详情。遇到旧版本，用现场界面或 API 规范确认功能名称和可用能力。
@@ -69,6 +72,37 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 
 按用户需要的结论选证据。读回配置能确认保存的意图，会话状态能定位失败环节，规则追踪能说明给定输入的判定。解释某次实际通信时，要把观测对应到同一终端、目标、地址族和连接。比如要说实际从哪个 WAN 出包，需要该连接的出口证据。
 
+涉及多条分流规则、不同地址族或新旧连接结果不同时，参见 [分流和实际出口排查](references/advanced.md#分流和实际出口排查)。
+
 已有证据能定位故障范围时，先告诉用户范围和依据。如果还缺一个前提，把它写进结论，再说明怎么核对。用户要进一步追根因时，再查能区分剩余原因的证据。遇到旧版少字段也沿用同样的方法。
 
-管理页本身访问不了时，核对管理地址、证书和端口。已有 SSH 或本机控制台时，先查服务运行状态及当前管理路径。
+管理页本身访问不了时，核对管理地址、证书和端口。需要确认服务状态时，从主机侧检查。
+
+## 主机侧检查
+
+从主机侧排障时，在已授权的终端或 SSH 会话中用 `ss -ltn` 查监听，用 `ps -eo pid,comm` 核对进程，再按实际安装方式查服务和近期日志。结合监听、管理地址和证书判断浏览器访问路径。
+
+## API 快速使用
+
+### 连接目标实例
+
+管理地址是浏览器里打开的完整 URL，包含协议、端口和可选路径前缀。设为 `LANDSCAPE_URL` 或传 `--url`。匿名的 `info` 和 `search` 可以读取 `/api/docs`。需要认证时用 `LANDSCAPE_TOKEN_FILE` 或 `--token-file` 复用已有会话。
+
+使用 HTTPS 时，管理地址要与证书匹配。私有 CA 或自签证书使用管理员提供的 PEM，设为 `LANDSCAPE_CA_FILE` 或传 `--ca`。信任证书、建立会话或经过前置网关时，参见 [API 连接与特殊请求](references/transport.md)。
+
+### 查看状态或找接口
+
+以下命令从 Skill 目录运行，任选 Python 3.10+ 或 Node.js 22+。两个脚本选项相同。
+
+```sh
+python3 scripts/landscape-api.py inspect wan
+node scripts/landscape-api.mjs describe trace_flow_match --request-only
+python3 scripts/landscape-api.py call get_lan_devices
+```
+
+- `inspect lan|dns|wan` 提供状态摘要并标注来源操作。用 `inspect lan --match TEXT` 筛选设备。查看 WAN 时，用 WAN Link ID 对照会话和路由。具体接口按实例 OpenAPI 查。
+- `info` 确认规范版本，`search 词 ...` 批量找接口，词组以引号包起来。用 `describe OPERATION_ID --request-only` 查路径参数和请求体。
+- `call OPERATION_ID` 用 `--path KEY=VALUE` 和 `--query KEY=VALUE` 传参，支持重复。JSON 用 `--json` 或 `--body FILE`。响应可能含凭据时用 `--output FILE`。超时或结果不明时先回读。
+- 可以用 curl 或 wget 下载 `$LANDSCAPE_URL/api/docs`，后续通过 `--spec FILE` 复用。已确认发布版时，亦可从对应的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取 `openapi.json`。
+
+特殊请求格式、登录和手工调用见 [API 连接与特殊请求](references/transport.md)。需要核对接口实现时，参见 [定位源码](references/advanced.md#定位源码)。
