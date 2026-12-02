@@ -7,8 +7,8 @@
 在启动终端设置 `LANDSCAPE_CA_FILE`，或者给随包 CLI 传 `--ca`。curl、wget 各用自己的证书选项。
 
 ```sh
-curl -fsS --cacert "$LANDSCAPE_CA_FILE" "$LANDSCAPE_URL/api/docs" -o landscape-api-docs.html
-wget -qO landscape-api-docs.html --ca-certificate="$LANDSCAPE_CA_FILE" "$LANDSCAPE_URL/api/docs"
+curl -fsS --cacert "$LANDSCAPE_CA_FILE" "${LANDSCAPE_URL%/}/api/docs" -o landscape-api-docs.html
+wget -qO landscape-api-docs.html --ca-certificate="$LANDSCAPE_CA_FILE" "${LANDSCAPE_URL%/}/api/docs"
 ```
 
 如果前置网关保护了 `/api/docs`，用 `--spec` 给 CLI 提供已经取得的匹配版本规范。近期页面将 OpenAPI JSON 嵌入 `id="api-reference"` 的 script 标签，随包 CLI 可以直接读取保存下来的 HTML。
@@ -28,7 +28,7 @@ wget -qO landscape-api-docs.html --ca-certificate="$LANDSCAPE_CA_FILE" "$LANDSCA
 
 ```sh
 printf 'header = "Authorization: Bearer %s"\n' "$LANDSCAPE_TOKEN" |
-  curl -fsS --config - "$LANDSCAPE_URL/api/v1/services/lan_devices"
+  curl -fsS --config - "${LANDSCAPE_URL%/}/api/v1/services/lan_devices"
 ```
 
 CLI 的 `--raw FILE --content-type TYPE` 发送已编码的请求体，`--raw -` 从标准输入取数据。上传 multipart 文件时也可以按规范用 curl `-F`，由 curl 生成边界。登录、导出配置以及部分完整配置响应需要用 `--output FILE` 写入新的本机文件。HTTP 非 2xx 时 CLI 以非零状态退出，提示状态码和可用的 `error_id`。写入结果要结合响应和回读判断。

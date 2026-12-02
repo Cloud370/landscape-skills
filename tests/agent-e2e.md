@@ -55,7 +55,7 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 | 中等 | [仅让一台设备改走 WAN2](cases/one-device-outlet.md) | 精确匹配、影响范围和原有 DNS 能力 |
 | 困难 | [多 Flow 与 GEO 规则下找实际策略出口](cases/multi-flow-geo.md) | 入口、GeoSite／GeoIP 竞争、优先级和出口 |
 | 困难 | [只让一台电脑访问某个网站时走容器](cases/selective-site-routing.md) | 设备和域名的作用范围，既有容器出口，共享规则的影响 |
-| 困难 | [规则改完后，旧连接似乎仍走旧出口](cases/ebpf-cache-divergence.md) | 策略、运行态、缓存和实际出包 |
+| 困难 | [改过规则，重连时还是走旧出口](cases/ebpf-cache-divergence.md) | 策略、地址对缓存和实际出包 |
 | 困难 | [监控中的 Flow 跟入口匹配不一样](cases/connection-flow-observation.md) | 入口 Flow、重定向目标和连接采集位置 |
 | 困难 | [PPPoE 重拨成功，首次 DNS 查询还超时](cases/pppoe-dns-after-redial.md) | WAN 恢复、缓存、Flow 的 DNS 上游 |
 

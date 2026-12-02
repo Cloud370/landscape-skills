@@ -10,14 +10,22 @@
 
 **连接列表的 Flow 和入口追踪不同时**，先分清指标采集位置。以 v0.26.3 和 v0.28.3 的 NAT 连接指标为例，记录里的 Flow ID 来自数据包标记，可以对应重定向后的 Flow。若它与获胜规则选出的 Flow 一致，入口 ID 不同本身仍符合策略。用同一地址族和目的地址的缓存比较核实是否存在旧判定。记录里有 `ifindex` 时，结合采样方向和当时的接口索引核对 NAT 实际观察到的接口。一个 Flow 配了多个出口时，仅凭 Flow ID 还无法知道出包接口。
 
+**新连接也沿用旧出口时**，检查这次访问是否沿用同一对源和目的 IP。v0.26.3 和 v0.28.3 的 IPv4 LAN 路由缓存按这对地址查找，换了一个客户端 TCP 端口仍可能命中原来那条缓存。用 `trace_verdict` 的 `has_cache` 确认有记录时，再比较 `cached_mark` 和 `expected_cache_mark`。选择命中同一策略、且尚无该地址对缓存的连接作对照，记录各自的实际出口。
+
+需要重算缓存时，这两个版本的 `reset_cache` 会重建整个 LAN 的 IPv4 和 IPv6 路由缓存。已有连接在改道后可能中断。确认影响和变更窗口后再执行，并从客户端建立新连接核对出口。
+
 **换出口后 DNS 答复或延迟变化时**，分开核对到上游的 DNS 请求，以及客户端随后访问解析地址的连接。在 v0.26.3 和 v0.28.3，DNS 规则的 `redirect` 动作会让上游请求使用目标 Flow 的选路标记，`direct` 选默认 Flow，`keep_going` 沿用规则所属 Flow。即使上游配置相同，两个查询也可能走不同路径。核对上游协议、源地址绑定和出口运行状态。确需实测时，分别观察新鲜域名的上游请求和客户端连接。`check_domain` 是指定 Flow 的诊断查询，返回答复只证明这次诊断查询的结果。
 
 旧版缺少 Flow DNS 状态时，可结合本版支持的 DNS 规则、域名检查和客户端解析结果。规则追踪的界面入口见 [分流配置](https://landscape.whileaway.dev/zh/getting-started/flow-setup.html)。
 
+### 容器出口
+
+从 Flow 的 `container_name` 对照 Docker 服务和同名容器的状态，可查 `get_docker_status` 和 `get_all_containers`。用 `get_routing_status` 查看当前地址族下是否有对应的 `owner.Netns`，并把 `ifindex` 对到主机上的实际接口。容器出口需读取完整路由状态。容器在运行、已登记为出口、容器内的服务实际收到并处理请求，是三项证据。缺登记时优先看 Landscape 和对应容器的接入日志。
+
 ## 部署和主机维护
 
 - 首次部署时，先确认计划安装的版本。用对应发布标签的 README 和发布说明核对内核、BTF 和权限要求，按 [Landscape 官方文档](https://landscape.whileaway.dev/zh/) 查部署入口。页面与发布版要求不一致时，按目标版本说明差异。分清通向上游和内网的接口，记录当前管理路径。配置 WAN 和 LAN 后，用客户端验证网关、DNS 和外网连通，有 IPv6 需求时再核对前缀和 RA。
-- 安装、升级、备份和恢复可以选用 [Landscape Kit](https://github.com/landscape-router/landscape-kit)。核对现场的 `lkit --version` 和子命令帮助。涉及网络接管或可能切断管理连接时，先确认管理入口和恢复路径。
+- 安装、升级、备份和恢复可以选用 Landscape Kit。核对 `lkit --version` 和子命令帮助，部署前可用 `lkit check` 检查主机环境。涉及网络接管或可能切断管理连接时，先确认管理入口和恢复路径。[Landscape Kit](https://github.com/landscape-router/landscape-kit)
 
 ## 定位源码
 

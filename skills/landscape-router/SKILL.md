@@ -35,7 +35,7 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 | 流、分流、某台设备走某条线路 | Landscape 的 Flow 是一组作用于同类流量的配置，用 `flow_id` 关联入口匹配、DNS/目的 IP 规则和出口 | 设备可按源 IP 或 MAC 命中 Flow，IPv4 和 IPv6 可能不同。出口可能是 WAN Link 或容器。用户说「一条连接」时，结合语境区分它和 Flow 配置。 |
 | 家里服务从外网打不开、端口映射 | 静态 NAT 映射、WAN 入站、防火墙 | 确认公网地址可达、运营商上游 NAT、内网服务监听、协议和回程。用域名、路径或 HTTPS 区分 Web 服务时，参见 [Gateway 和证书](references/gateway.md)。 |
 | IPv4 正常，IPv6 不通 | WAN IPv6、前缀委派（IPv6 PD）、LAN 的 RA / DHCPv6 | 依次核对上游前缀、LAN 下发和客户端实际地址。参见 [IPv6 前缀与地址分配](references/ipv6.md)。 |
-| 容器开着，但这台电脑的网络好像没走容器 | Docker 容器、所在网络、导流目标及服务端口 | 容器存活和 Landscape 已把设备流量送到该容器需要分别查证。 |
+| 容器开着，但这台电脑的网络好像没走容器 | Docker 容器、所在网络、导流目标及服务端口 | 核对容器是否已登记成出口，并观察同一次请求。参见 [容器出口](references/advanced.md#容器出口)。 |
 
 ### 从地址到出口
 
