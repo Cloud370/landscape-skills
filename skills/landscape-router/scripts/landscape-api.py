@@ -106,7 +106,11 @@ def parameters(spec, item, operation):
 def describe(spec, row, request_only, references):
     path, method, item, operation = row
     definition = {key: operation[key] for key in ("operationId", "requestBody") if key in operation} if request_only else operation
+    security = operation.get("security", spec.get("security"))
     operation = {**definition, "parameters": parameters(spec, item, operation)}
+    if security is not None:
+        operation["security"] = security
+
     def collect(value):
         if isinstance(value, dict):
             ref = value.get("$ref")

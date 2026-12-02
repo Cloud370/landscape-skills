@@ -112,6 +112,9 @@ function describe(spec, row, requestOnly, references) {
     operationId: row.operation.operationId, requestBody: row.operation.requestBody,
   } : row.operation;
   const operation = { ...definition, parameters: parameters(spec, row.item, row.operation) };
+  const security = Object.hasOwn(row.operation, 'security') ? row.operation.security : spec.security;
+  if (security != null) operation.security = security;
+
   function collect(value) {
     if (!value || typeof value !== 'object') return;
     if (typeof value.$ref === 'string' && value.$ref.startsWith('#/') && !Object.hasOwn(references, value.$ref)) {

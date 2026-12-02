@@ -195,6 +195,23 @@ class CLI(unittest.TestCase):
                 listing = self.run_cli(cli, "search")
                 self.assertEqual(len(json.loads(listing.stdout)["operations"]), 15)
 
+    def test_describe_reports_effective_openapi_security(self):
+        for cli in CLIENTS:
+            with self.subTest(runtime=cli[0]), tempfile.TemporaryDirectory() as root:
+                source = Path(root) / "security.json"
+                default = [{"bearer_auth": []}]
+                source.write_text(json.dumps({**SPEC, "security": default, "paths": {
+                    "/default": {"get": {"operationId": "default_secured"}},
+                    "/public": {"get": {"operationId": "public", "security": []}},
+                    "/override": {"get": {"operationId": "override", "security": [{"key": []}]}},
+                }}))
+                result = self.run_cli(cli, "--spec", source, "describe", "--request-only",
+                                      "default_secured", "public", "override")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                definitions = json.loads(result.stdout)["results"]
+                self.assertEqual([definition["operation"]["security"] for definition in definitions],
+                                 [default, [], [{"key": []}]])
+
     def test_batch_describe_shares_references_and_loads_spec_once(self):
         for cli in CLIENTS:
             with self.subTest(runtime=cli[0]):

@@ -33,4 +33,4 @@ printf 'header = "Authorization: Bearer %s"\n' "$LANDSCAPE_TOKEN" |
 
 CLI 的 `--raw FILE --content-type TYPE` 发送已编码的请求体，`--raw -` 从标准输入取数据。上传 multipart 文件时也可以按规范用 curl `-F`，由 curl 生成边界。登录、导出配置以及部分完整配置响应需要用 `--output FILE` 写入新的本机文件。HTTP 非 2xx 时 CLI 以非零状态退出，提示状态码和可用的 `error_id`。写入结果要结合响应和回读判断。
 
-批量 `describe` 在 `results` 中按输入顺序返回操作，并把用到的本地 schema 放在共同的 `references` 中。单个操作还是直接返回 `method`、`path`、`operation` 和 `references`。
+批量 `describe` 在 `results` 中按输入顺序返回操作，并把用到的本地 schema 放在共同的 `references` 中。`operation.security` 包含实例规范中实际适用的声明，操作自己的声明优先于顶层默认值。单个操作直接返回 `method`、`path`、`operation` 和 `references`。`inspect` 查多类状态时在 `results` 中返回各自的 `topic` 和 `checks`，查一类时直接返回 `checks`。
