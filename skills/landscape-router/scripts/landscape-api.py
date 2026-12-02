@@ -358,9 +358,9 @@ def inspect_data(operation, data, match):
     return result
 
 
-def inspect(spec, rows, conn, args):
+def inspect(spec, rows, conn, args, topic):
     results = {}
-    for operation in CHECKS[args.argument]:
+    for operation in CHECKS[topic]:
         matches = [row for row in rows if row[3]["operationId"] == operation]
         if len(matches) != 1 or matches[0][1] != "GET":
             results[operation] = {"status": "unavailable"}
@@ -381,14 +381,14 @@ def inspect(spec, rows, conn, args):
             results[operation] = {"status": "error", "error": "invalid_data"}
         except (ValueError, OSError, http.client.HTTPException) as error:
             results[operation] = {"status": "error", "error": str(error)}
-    return {"version": spec.get("info", {}).get("version"), "checks": results}
+    return results
 
 
 def arguments():
     parser = argparse.ArgumentParser(description="按 Landscape OpenAPI 找接口和发请求")
     parser.add_argument("command", choices=("info", "spec", "search", "describe", "call", "inspect"))
     parser.add_argument("argument", nargs="?", help="搜索词、operationId 或 inspect 的 lan/dns/wan")
-    parser.add_argument("extra", nargs="*", metavar="词或 ID", help="search 和 describe 支持多个参数")
+    parser.add_argument("extra", nargs="*", metavar="词或 ID", help="search、describe 和 inspect 支持多个参数")
     parser.add_argument("--url", help="管理地址，默认读取 LANDSCAPE_URL")
     parser.add_argument("--spec", help="使用指定的 OpenAPI JSON")
     parser.add_argument("--token-file", help="Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN")
@@ -403,7 +403,7 @@ def arguments():
     parser.add_argument("--content-type", help="--raw 的 Content-Type")
     parser.add_argument("--output", help="将响应写到新文件，默认输出原始响应")
     args = parser.parse_intermixed_args()
-    if (args.command not in ("search", "describe") and args.extra
+    if (args.command not in ("search", "describe", "inspect") and args.extra
             or args.command in ("info", "spec") and args.argument is not None
             or args.command in ("describe", "call") and not args.argument):
         raise ValueError("用 --help 查看 info、spec、search、describe、call 的用法")
@@ -411,9 +411,10 @@ def arguments():
         raise ValueError("请求选项只用于 call")
     if args.request_only and args.command != "describe":
         raise ValueError("--request-only 只用于 describe")
-    if args.command == "inspect" and args.argument not in CHECKS:
-        raise ValueError("inspect 可选 lan、dns、wan")
-    if args.match is not None and (args.command, args.argument) != ("inspect", "lan"):
+    topics = (args.argument, *args.extra)
+    if args.command == "inspect" and (any(topic not in CHECKS for topic in topics) or len(set(topics)) != len(topics)):
+        raise ValueError("inspect 可选不重复的 lan、dns、wan")
+    if args.match is not None and (args.command != "inspect" or "lan" not in topics):
         raise ValueError("--match 只用于 inspect lan")
     return args
 
@@ -431,7 +432,12 @@ def main():
     rows = list(operations(spec))
     if args.command == "inspect":
         conn.authorize(args)
-        output = inspect(spec, rows, conn, args)
+        output = {"version": spec.get("info", {}).get("version")}
+        if args.extra:
+            output["results"] = [{"topic": topic, "checks": inspect(spec, rows, conn, args, topic)}
+                                 for topic in (args.argument, *args.extra)]
+        else:
+            output["checks"] = inspect(spec, rows, conn, args, args.argument)
         return print(json.dumps(output, ensure_ascii=False, separators=(",", ":")))
     if args.command == "info":
         return print_json({"version": spec.get("info", {}).get("version"), "openapi": spec["openapi"],

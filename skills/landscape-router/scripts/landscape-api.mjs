@@ -4,7 +4,7 @@ import https from 'node:https';
 import { isIP } from 'node:net';
 import { parseArgs } from 'node:util';
 
-const usage = `node landscape-api.mjs [options] info | spec | search [text ...] | describe ID [ID ...] | call ID | inspect lan/dns/wan
+const usage = `node landscape-api.mjs [options] info | spec | search [text ...] | describe ID [ID ...] | call ID | inspect lan|dns|wan [topic ...]
   --url URL            管理地址，默认读取 LANDSCAPE_URL
   --spec FILE          使用指定的 OpenAPI JSON
   --token-file FILE    Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN
@@ -365,7 +365,7 @@ async function inspect(spec, rows, conn, args, topic) {
       results[operation] = { status: 'error', error: error instanceof SyntaxError ? 'JSON 格式无效' : error.message };
     }
   }
-  return { version: spec.info?.version ?? null, checks: results };
+  return results;
 }
 
 async function main() {
@@ -381,14 +381,17 @@ async function main() {
   });
   if (args.help) return process.stdout.write(usage);
   if (!['info', 'spec', 'search', 'describe', 'call', 'inspect'].includes(command) ||
-      (!['search', 'describe'].includes(command) && extra.length) ||
+      (!['search', 'describe', 'inspect'].includes(command) && extra.length) ||
       (['info', 'spec'].includes(command) && argument !== undefined) || (['describe', 'call'].includes(command) && !argument)) {
     throw new Error('用 --help 查看 info、spec、search、describe、call 的用法');
   }
   if (command !== 'call' && requestOptions.some((key) => args[key] !== undefined)) throw new Error('请求选项只用于 call');
   if (args['request-only'] && command !== 'describe') throw new Error('--request-only 只用于 describe');
-  if (command === 'inspect' && !Object.hasOwn(checks, argument)) throw new Error('inspect 可选 lan、dns、wan');
-  if (args.match !== undefined && !(command === 'inspect' && argument === 'lan')) throw new Error('--match 只用于 inspect lan');
+  const topics = [argument, ...extra];
+  if (command === 'inspect' && (topics.some((topic) => !Object.hasOwn(checks, topic)) || new Set(topics).size !== topics.length)) {
+    throw new Error('inspect 可选不重复的 lan、dns、wan');
+  }
+  if (args.match !== undefined && !(command === 'inspect' && topics.includes('lan'))) throw new Error('--match 只用于 inspect lan');
 
   const conn = ['call', 'inspect'].includes(command) || args.spec === undefined ? connection(args) : null;
   const spec = parseSpec(args.spec !== undefined ? readFileSync(args.spec) : await request(conn, 'GET', '/api/docs'));
@@ -397,7 +400,14 @@ async function main() {
   const rows = operations(spec);
   if (command === 'inspect') {
     authorize(conn, args);
-    return console.log(JSON.stringify(await inspect(spec, rows, conn, args, argument)));
+    const output = { version: spec.info?.version ?? null };
+    if (extra.length) {
+      output.results = [];
+      for (const topic of topics) output.results.push({ topic, checks: await inspect(spec, rows, conn, args, topic) });
+    } else {
+      output.checks = await inspect(spec, rows, conn, args, argument);
+    }
+    return console.log(JSON.stringify(output));
   }
   if (command === 'info') return print({ version: spec.info?.version ?? null, openapi: spec.openapi, operations: rows.length });
   if (command === 'search') {

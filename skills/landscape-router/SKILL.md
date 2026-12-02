@@ -18,12 +18,12 @@ description: 管理和排查 Landscape Router。用户提到 Landscape 或正在
 随包 CLI 从 Skill 目录运行，Python 3.10+ 和 Node.js 22+ 任选一种。也可用 curl 或 wget。`info` 和 `search` 可以匿名读取 `/api/docs`，查实例版本和操作。以当前实例规范为准，版本号用于对照发布版和源码。
 
 ```sh
-python3 scripts/landscape-api.py inspect dns
+python3 scripts/landscape-api.py inspect dns wan
 node scripts/landscape-api.mjs search 'LAN Devices' 'DNS Service' 'WAN Link'
 python3 scripts/landscape-api.py describe trace_flow_match trace_verdict --request-only
 ```
 
-- `inspect lan --match TEXT` 筛选设备并显示绑定 ID。`inspect dns` 汇总服务、上游和可用的 Flow 状态。`inspect wan` 显示会话和默认路由，可用 WAN Link ID 对照。
+- `inspect lan --match TEXT` 筛选设备并显示绑定 ID。`inspect dns` 汇总服务、上游和可用的 Flow 状态。`inspect wan` 显示会话和默认路由，可用 WAN Link ID 对照。需要多类状态时，在同一次 `inspect` 传入对应主题。`--match` 只筛选 LAN 设备。
 - `search` 一次传入几类相关关键词。路径和操作名足够使用时直接用。有字段问题时用同一次 `describe OPERATION_ID ... --request-only` 查相关请求。多步查询同一实例时用 `python3 scripts/landscape-api.py spec > landscape-openapi.json` 存下规范，后面的命令用 `--spec landscape-openapi.json`。
 - `call OPERATION_ID` 支持 `--path KEY=VALUE`、`--query KEY=VALUE`，可重复。JSON 用 `--json` 或 `--body FILE`。含凭据的响应保存在本机新文件，用 `--output FILE`。也可从实例或该版本的 [Landscape Release](https://github.com/ThisSeanZhang/landscape/releases) 取得规范。特殊请求见 [API 连接与特殊请求](references/transport.md)。[定位源码](references/advanced.md#定位源码)
 

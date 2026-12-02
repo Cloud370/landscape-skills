@@ -190,7 +190,7 @@ class CLI(unittest.TestCase):
                 self.assertEqual([group["query"] for group in payload["results"]], list(queries))
                 self.assertEqual([[row["operationId"] for row in group["operations"]] for group in payload["results"]],
                                  [["change_device"], ["get_dns_service_status"], []])
-                extra = self.run_cli(cli, "inspect", "lan", "dns")
+                extra = self.run_cli(cli, "info", "extra")
                 self.assertNotEqual(extra.returncode, 0)
                 listing = self.run_cli(cli, "search")
                 self.assertEqual(len(json.loads(listing.stdout)["operations"]), 15)
@@ -449,6 +449,23 @@ class CLI(unittest.TestCase):
                 }}))
                 malformed = json.loads(self.run_cli(cli, "--spec", source, "inspect", "dns").stdout)["checks"]
                 self.assertEqual(malformed["get_dns_service_status"], {"status": "error", "error": "invalid_data"})
+
+    def test_batch_inspect_reads_one_spec_for_requested_topics(self):
+        for cli in CLIENTS:
+            with self.subTest(runtime=cli[0]):
+                with patch.object(Router, "do_GET", autospec=True, side_effect=Router.do_GET) as get:
+                    result = self.run_cli(cli, "inspect", "dns", "lan", "--match", "书房")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([call.args[0].path for call in get.call_args_list],
+                                 ["/router/api/docs", "/router/dns/status", "/router/dns/upstreams",
+                                  "/router/lan/devices"])
+                payload = json.loads(result.stdout)
+                self.assertEqual(payload["version"], "0.26.fixture")
+                dns, lan = payload["results"]
+                self.assertEqual((dns["topic"], lan["topic"]), ("dns", "lan"))
+                self.assertEqual(dns["checks"]["get_dns_service_status"]["data"]["state"], "failed")
+                devices = lan["checks"]["get_lan_devices"]["data"]["matches"]
+                self.assertEqual([device["ipv4"] for device in devices], ["192.0.2.10"])
 
 
 if __name__ == "__main__":
