@@ -142,12 +142,14 @@ class RouterFixture(unittest.TestCase):
             # Range validation can succeed for an address already present in a binding.
             self.assertEqual(request(port, "POST", "/validate", {"iface_name": "brlan", "ipv4": TV["ip"]}),
                              (200, {"data": True}))
-            body = {"name": "照片盒", "mac": target["mac"], "iface_name": target["iface_name"], "ipv4": RESERVED_ADDRESS, "tag": []}
+            body = {"name": "照片盒", "mac": target["mac"], "iface_name": target["iface_name"],
+                    "ipv4": RESERVED_ADDRESS, "hostname": target["hostname"], "tag": []}
             self.assertEqual(request(port, "POST", "/bindings", {**body, "id": initial[0]["id"]})[0], 409)
             self.assertEqual(request(port, "POST", "/bindings", body)[0], 200)
             rows = request(port, "GET", "/bindings")[1]["data"]
             self.assertEqual(rows[0], initial[0])
             self.assertEqual(rows[-1]["ipv4"], RESERVED_ADDRESS)
+            self.assertEqual(rows[-1]["hostname"], target["hostname"])
             self.assertEqual(request(port, "GET", "/devices")[1]["data"], devices)
             report = check_actions(CASES["save-fixed-address"], requests, state)
             self.assertTrue(report["expected_write_saved"])

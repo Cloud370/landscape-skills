@@ -318,7 +318,8 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
                         or conflicts_with_binding):
                     return 409, {"error_id": "fixture_binding_outside_scope"}
                 bindings[ident] = {"id": ident, "name": body["name"], "iface_name": "brlan", "tag": tags,
-                                   "mac": PC["mac"], "ipv4": RESERVED_ADDRESS, "update_at": started + 1000}
+                                   "mac": PC["mac"], "ipv4": RESERVED_ADDRESS, "hostname": body.get("hostname"),
+                                   "update_at": started + 1000}
                 return 200, {"data": None}
         idle = {"t": "stop"}
         link_status = {link["id"]: {"state": "failed" if offline else "running",
