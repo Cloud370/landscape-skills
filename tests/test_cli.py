@@ -182,8 +182,12 @@ class CLI(unittest.TestCase):
                 for label, cert_ip in (("matching", "::1"), ("different", "::2")):
                     cert = Path(directory) / f"{label}.pem"
                     key = Path(directory) / f"{label}.key"
+                    config = Path(directory) / "cert.cnf"
+                    config.write_text("[req]\nprompt = no\ndistinguished_name = subject\nx509_extensions = extensions\n"
+                                      "[subject]\nCN = router.example\n[extensions]\n"
+                                      f"basicConstraints = critical,CA:TRUE\nsubjectAltName = IP:{cert_ip}\n")
                     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                                    "-subj", "/CN=router.example", "-addext", f"subjectAltName=IP:{cert_ip}",
+                                    "-config", config,
                                     "-keyout", key, "-out", cert], capture_output=True, check=True, timeout=8)
                     context.load_cert_chain(cert, key)
                     for cli in CLIENTS:
