@@ -3,7 +3,7 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import hashlib
 from http.client import HTTPSConnection, HTTPException
@@ -19,8 +19,10 @@ import subprocess
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
+from docker_loopback import forward_ports
 from mock_router import PC, TOKEN, TV, make_router
 
 
@@ -310,15 +312,13 @@ def load_specs(cases, directory):
 def docker_command(image, command, *, scratch=None, env=None):
     docker = ["docker", "run", "--rm", "--init", "--read-only", "--tmpfs", "/tmp:rw,exec",
               "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-              "--user", f"{os.getuid()}:{os.getgid()}"]
+              "--user", f"{os.getuid()}:{os.getgid()}", "--network", "none"]
     if scratch:
-        docker += ["--network", "host", "--name", scratch.name, "--workdir", str(scratch / "work"),
+        docker += ["--name", scratch.name, "--workdir", str(scratch / "work"),
                    "--mount", f"type=bind,source={scratch},target={scratch}"]
         for name in ("DEEPSEEK_API_KEY", "PI_CODING_AGENT_DIR", "LANDSCAPE_URL", "LANDSCAPE_TOKEN"):
             if name in env:
                 docker += ["--env", name]
-    else:
-        docker += ["--network", "none"]
     return docker + ["--entrypoint", command[0], image, *command[1:]]
 
 
@@ -369,15 +369,20 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
             prompt += " 测试 token 已在启动环境里。"
     (out / "prompt.txt").write_text(prompt, encoding="utf-8")
 
-    if args.docker_image:
-        command = docker_command(args.docker_image, command, scratch=scratch, env=env)
-
     started = time.monotonic()
     started_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     exit_code = None
     timed_out = False
     try:
-        with (out / "agent.jsonl").open("w", encoding="utf-8") as stdout, (out / "stderr.log").open("w", encoding="utf-8") as stderr:
+        with ExitStack() as stack:
+            if args.docker_image:
+                ports = [urlsplit(model_url).port]
+                if server:
+                    ports.append(server.server_port)
+                wrapper = stack.enter_context(forward_ports(runtime, ports))
+                command = docker_command(args.docker_image, [*wrapper, *command], scratch=scratch, env=env)
+            stdout = stack.enter_context((out / "agent.jsonl").open("w", encoding="utf-8"))
+            stderr = stack.enter_context((out / "stderr.log").open("w", encoding="utf-8"))
             with subprocess.Popen(command + [prompt], cwd=workspace, env=env, stdout=stdout, stderr=stderr,
                                   start_new_session=True) as process:
                 try:
@@ -403,7 +408,7 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
               "model": MODEL, "effort": EFFORT, **limits, "started_at": started_at,
               "skill": not args.without_skill, "skill_in_first_request": observation.get("skill_in_first_request"),
               "exit_code": exit_code,
-              "docker_image": args.docker_image, "model_relay": True,
+              "docker_image": args.docker_image, "isolated_network": bool(args.docker_image), "model_relay": True,
               "timeout": timed_out, "landscape_version": version, "openapi_sha256": spec_hash,
               "skill_sha256": skill_hash, "case_sha256": case["sha256"],
               "fixture_sha256": fixture_hash,

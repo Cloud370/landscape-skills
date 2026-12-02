@@ -1,11 +1,15 @@
 from contextlib import contextmanager
 import json
+from pathlib import Path
+import socket
+import tempfile
 import unittest
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPResponse
 from http.server import ThreadingHTTPServer
 from threading import Thread
 
 from bench import CASES, check_actions, missing_operations, skill_in_request
+from docker_loopback import forward_ports
 from mock_router import MEDIA_DOMAIN, MEDIA_IP, PC, TOKEN, TV, WAN, make_router
 
 
@@ -61,6 +65,21 @@ class SkillDiscovery(unittest.TestCase):
         for role, content, expected in examples:
             with self.subTest(role=role, content=content):
                 self.assertIs(skill_in_request({"messages": [{"role": role, "content": content}]}), expected)
+
+
+class DockerLoopback(unittest.TestCase):
+    def test_socket_forwards_request_to_selected_port(self):
+        with serve_fixture(WRITE_SPEC, "change-wan") as (port, requests, _), tempfile.TemporaryDirectory() as root:
+            with forward_ports(Path(root), [port]):
+                with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+                    connection.settimeout(5)
+                    connection.connect(str(Path(root) / f"loopback-{port}.sock"))
+                    connection.sendall(f"GET /wan/links HTTP/1.0\r\nAuthorization: Bearer {TOKEN}\r\n\r\n".encode())
+                    with HTTPResponse(connection) as response:
+                        response.begin()
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(len(json.load(response)["data"]), 2)
+            self.assertEqual([request["operation"] for request in requests], ["list_wan_links"])
 
 
 class RouterFixture(unittest.TestCase):

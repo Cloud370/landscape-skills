@@ -38,7 +38,7 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 
 只有 Pi 时可用空目录作构建上下文，并加 `docker build --target pi`。自备镜像也可以用 `--docker-image`，此时 `--binary` 指的是容器内的可执行文件路径。
 
-每个用例单独起容器，只挂载该题工作区和本次 Agent 配置。题库、仓库、宿主机用户目录和判分文件留在容器外。Kuku 从测试项目的 `.kuku/skills/` 发现 Skill，Pi 从本次运行的 `PI_CODING_AGENT_DIR/skills/` 发现 Skill。容器共享宿主网络，通过 WSL 回环访问模拟 API 和模型中转。`requests.json` 记录模拟 API 收到的请求。真实 API key 由宿主机的中转读取，Agent 使用本题的临时 token。结果会记录实际镜像 ID，便于复跑。
+每个用例单独起容器，只挂载该题工作区和本次 Agent 配置。题库、仓库、宿主机用户目录和判分文件留在容器外。Kuku 从测试项目的 `.kuku/skills/` 发现 Skill，Pi 从本次运行的 `PI_CODING_AGENT_DIR/skills/` 发现 Skill。容器通过独立网络运行，只有模型中转和本题模拟 API 通过本机套接字转发。`requests.json` 记录模拟 API 收到的请求。真实 API key 由宿主机的中转读取，Agent 使用本题的临时 token。结果会记录实际镜像 ID，便于复跑。
 
 ## 题目
 
