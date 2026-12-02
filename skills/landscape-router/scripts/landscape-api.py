@@ -51,6 +51,19 @@ def operations(spec):
                 yield path, method.upper(), item, operation
 
 
+def search_operations(rows, query):
+    text = query.lower()
+    matches = []
+    for path, method, _, operation in rows:
+        tags = operation.get("tags", [])
+        summary = operation.get("summary", "")
+        fields = [method, path, operation["operationId"], summary, operation.get("description", ""), *tags]
+        if any(text in field.lower() for field in fields if field is not None):
+            matches.append({"method": method, "path": path, "operationId": operation["operationId"],
+                            "tags": tags, "summary": summary})
+    return matches
+
+
 def reference(spec, ref):
     if not ref.startswith("#/"):
         raise ValueError(f"只支持规范内的引用 {ref}")
@@ -355,6 +368,7 @@ def arguments():
     parser = argparse.ArgumentParser(description="按 Landscape OpenAPI 找接口和发请求")
     parser.add_argument("command", choices=("info", "spec", "search", "describe", "call", "inspect"))
     parser.add_argument("argument", nargs="?", help="搜索词、operationId 或 inspect 的 lan/dns/wan")
+    parser.add_argument("extra", nargs="*", metavar="词", help="search 可继续传入多个搜索词")
     parser.add_argument("--url", help="管理地址，默认读取 LANDSCAPE_URL")
     parser.add_argument("--spec", help="使用指定的 OpenAPI JSON")
     parser.add_argument("--token-file", help="Bearer token 或登录响应，默认读取 LANDSCAPE_TOKEN_FILE 或 LANDSCAPE_TOKEN")
@@ -369,7 +383,8 @@ def arguments():
     parser.add_argument("--content-type", help="--raw 的 Content-Type")
     parser.add_argument("--output", help="将响应写到新文件，默认输出原始响应")
     args = parser.parse_intermixed_args()
-    if (args.command in ("info", "spec") and args.argument is not None
+    if (args.command != "search" and args.extra
+            or args.command in ("info", "spec") and args.argument is not None
             or args.command in ("describe", "call") and not args.argument):
         raise ValueError("用 --help 查看 info、spec、search、describe、call 的用法")
     if args.command != "call" and any(getattr(args, key) is not None for key in REQUEST_OPTIONS):
@@ -402,17 +417,13 @@ def main():
         return print_json({"version": spec.get("info", {}).get("version"), "openapi": spec["openapi"],
                            "operations": len(rows)})
     if args.command == "search":
-        text = (args.argument or "").lower()
-        matches = []
-        for path, method, _, operation in rows:
-            tags = operation.get("tags", [])
-            summary = operation.get("summary", "")
-            fields = [method, path, operation["operationId"], summary, operation.get("description", ""), *tags]
-            if any(text in field.lower() for field in fields if field is not None):
-                matches.append({"method": method, "path": path, "operationId": operation["operationId"],
-                                "tags": tags, "summary": summary})
-        return print(json.dumps({"version": spec.get("info", {}).get("version"), "operations": matches},
-                                ensure_ascii=False, separators=(",", ":")))
+        result = {"version": spec.get("info", {}).get("version")}
+        if args.extra:
+            result["results"] = [{"query": query, "operations": search_operations(rows, query)}
+                                 for query in (args.argument, *args.extra)]
+        else:
+            result["operations"] = search_operations(rows, args.argument or "")
+        return print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
 
     matches = [row for row in rows if row[3]["operationId"] == args.argument]
     if len(matches) != 1:

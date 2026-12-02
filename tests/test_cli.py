@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "skills/landscape-router/scripts"
@@ -168,6 +169,24 @@ class CLI(unittest.TestCase):
                 request = json.loads(self.run_cli(cli, "describe", "change_device", "--request-only").stdout)
                 self.assertEqual(request["operation"]["requestBody"], REQUEST)
                 self.assertEqual(request["references"], desc["references"])
+
+    def test_batch_search_reads_spec_once_and_groups_matches(self):
+        queries = ("LAN Devices", "GET_DNS_SERVICE_STATUS", "不存在的接口")
+        for cli in CLIENTS:
+            with self.subTest(runtime=cli[0]):
+                with patch.object(Router, "do_GET", autospec=True, side_effect=Router.do_GET) as get:
+                    result = self.run_cli(cli, "search", *queries)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual([call.args[0].path for call in get.call_args_list], ["/router/api/docs"])
+                payload = json.loads(result.stdout)
+                self.assertEqual(payload["version"], "0.26.fixture")
+                self.assertEqual([group["query"] for group in payload["results"]], list(queries))
+                self.assertEqual([[row["operationId"] for row in group["operations"]] for group in payload["results"]],
+                                 [["change_device"], ["get_dns_service_status"], []])
+                extra = self.run_cli(cli, "describe", "change_device", "get_dns_service_status")
+                self.assertNotEqual(extra.returncode, 0)
+                listing = self.run_cli(cli, "search")
+                self.assertEqual(len(json.loads(listing.stdout)["operations"]), 14)
 
     def test_json_call_and_path_encoding(self):
         for cli in CLIENTS:
