@@ -1,3 +1,4 @@
+import { X509Certificate } from 'node:crypto';
 import { closeSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
@@ -238,8 +239,18 @@ function request(conn, method, route, payload = {}) {
     headers['Content-Length'] = payload.body.length;
   }
   const client = conn.url.protocol === 'https:' ? https : http;
+  const options = { method, path: conn.prefix + route, headers, ca: conn.ca, timeout: 30_000 };
+  if (client === https && conn.url.hostname.startsWith('[')) {
+    const address = conn.url.hostname.slice(1, -1);
+    // Some Node.js versions apply DNS name normalization to IPv6 literals.
+    options.checkServerIdentity = (_, certificate) => {
+      if (!new X509Certificate(certificate.raw).checkIP(address)) {
+        return new Error(`TLS 证书未覆盖 IPv6 地址 ${address}`);
+      }
+    };
+  }
   return new Promise((resolve, reject) => {
-    const req = client.request(conn.url, { method, path: conn.prefix + route, headers, ca: conn.ca, timeout: 30_000 }, (res) => {
+    const req = client.request(conn.url, options, (res) => {
       const parts = [];
       res.on('data', (chunk) => parts.push(chunk));
       res.on('error', reject);

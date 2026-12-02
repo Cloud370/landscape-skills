@@ -1,6 +1,9 @@
 import json
 import os
 from pathlib import Path
+import shutil
+import socket
+import ssl
 import subprocess
 import tempfile
 import threading
@@ -158,6 +161,43 @@ class CLI(unittest.TestCase):
         if token_file is not None:
             env["LANDSCAPE_TOKEN_FILE"] = str(token_file)
         return subprocess.run([*cli, *args], input=body, capture_output=True, env=env, timeout=10)
+
+    @unittest.skipUnless(socket.has_ipv6 and shutil.which("openssl"), "IPv6 and openssl are needed for the TLS fixture")
+    def test_ipv6_management_address_verifies_certificate_ip(self):
+        class IPv6Server(ThreadingHTTPServer):
+            address_family = socket.AF_INET6
+
+        try:
+            listener = IPv6Server(("::1", 0), Router)
+        except OSError as error:
+            self.skipTest(f"IPv6 loopback unavailable: {error}")
+
+        with listener, tempfile.TemporaryDirectory() as directory:
+            address = f"https://[::1]:{listener.server_port}/router"
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            listener.socket = context.wrap_socket(listener.socket, server_side=True)
+            thread = threading.Thread(target=listener.serve_forever, daemon=True)
+            thread.start()
+            try:
+                for label, cert_ip in (("matching", "::1"), ("different", "::2")):
+                    cert = Path(directory) / f"{label}.pem"
+                    key = Path(directory) / f"{label}.key"
+                    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                                    "-subj", "/CN=router.example", "-addext", f"subjectAltName=IP:{cert_ip}",
+                                    "-keyout", key, "-out", cert], capture_output=True, check=True, timeout=8)
+                    context.load_cert_chain(cert, key)
+                    for cli in CLIENTS:
+                        with self.subTest(runtime=cli[0], certificate=label):
+                            result = self.run_cli(cli, "--url", address, "--ca", cert, "info", authenticated=False)
+                            if label == "matching":
+                                self.assertEqual(result.returncode, 0, result.stderr)
+                                self.assertEqual(json.loads(result.stdout)["version"], "0.26.fixture")
+                            else:
+                                self.assertNotEqual(result.returncode, 0)
+                                self.assertEqual(result.stdout, b"")
+            finally:
+                listener.shutdown()
+                thread.join()
 
     def test_discovery_and_local_spec(self):
         for cli in CLIENTS:
