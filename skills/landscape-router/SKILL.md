@@ -37,7 +37,7 @@ python3 scripts/landscape-api.py describe trace_flow_match trace_verdict --reque
 | 续约、拨号、第二条宽带 | 看 WAN Link 的接入方式、会话、获得的地址、默认路由和健康状态。具体连接经过哪条线路，要有该连接的出口证据。 |
 | 目标 IP 能访问，域名打不开 | 先核对客户端实际用的 DNS 和这个域名的答复。终端使用 Landscape DNS 时，再看所在 Flow 的规则、选中的上游和运行态。已有解析结果时继续查该目标地址的路由、过滤和服务。 |
 | 流、分流、让设备走容器或某条宽带 | Flow 由 `flow_id` 关联入口匹配、DNS/目的 IP 规则与出口。一条连接可以经过这些判定。Docker 容器存活、登记为出口、收到实际请求各需要证据。[容器出口](references/advanced.md#容器出口) |
-| 家里服务从外网打不开 | 静态 NAT 映射、WAN 入站、防火墙和服务监听。用独立外网从实际地址和协议测试，分别检查公网到 WAN、WAN 到 LAN 和回程。使用域名或路径访问不同 Web 服务时看 [Gateway 和证书](references/gateway.md)。 |
+| 家里服务从外网打不开 | 静态 NAT 映射、WAN 入站、防火墙和服务监听。用独立外网从实际地址和协议测试，分别检查公网到 WAN、WAN 到 LAN 和回程。通过域名或路径访问 Web 服务时看 [域名、Gateway 和证书](references/gateway.md)。 |
 | IPv4 正常，IPv6 不通 | 分开查 WAN 前缀委派（PD）、LAN 的 RA／DHCPv6 和客户端实际地址及默认路由。[IPv6 前缀与地址分配](references/ipv6.md) |
 
 ## 一次访问的判定
