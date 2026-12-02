@@ -247,6 +247,17 @@ class CLI(unittest.TestCase):
                                       "multipart/form-data; boundary=fixture", body=b"\x00\xff")
                 self.assertEqual(upload.stdout, b"\x00\xff")
 
+    def test_invalid_json_bodies_are_rejected_before_the_api_call(self):
+        invalid = (b'{"value":NaN}', b'{"value":Infinity}', b'{"name":"\xff"}')
+        with patch.object(Router, "do_POST", autospec=True, side_effect=lambda router: router.respond(400)) as sent:
+            for cli in CLIENTS:
+                for body in invalid:
+                    with self.subTest(runtime=cli[0], body=body):
+                        result = self.run_cli(cli, "call", "change_device", "--path", "id=1", "--body", "-", body=body)
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertEqual(result.stderr.decode().strip(), "JSON 格式无效")
+            sent.assert_not_called()
+
     def test_public_discovery_and_explicit_target_credentials(self):
         address = f"http://127.0.0.1:{self.server.server_port}/router"
         other_targets = ("http://127.0.0.1:1/router", f"{address}/other")

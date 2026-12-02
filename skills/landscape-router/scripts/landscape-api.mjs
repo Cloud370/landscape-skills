@@ -177,7 +177,13 @@ function requestBody(spec, operation, args) {
   const media = contentType.split(';', 1)[0].trim().toLowerCase();
   if (declaration?.content && !Object.hasOwn(declaration.content, media)) throw new Error(`规范未声明请求类型 ${media}`);
   const body = args.json === undefined ? readFileSync(file === '-' ? 0 : file) : Buffer.from(args.json);
-  if (args.raw === undefined) JSON.parse(body.toString('utf8'));
+  if (args.raw === undefined) {
+    try {
+      JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body));
+    } catch {
+      throw new Error('JSON 格式无效');
+    }
+  }
   return { contentType, body };
 }
 

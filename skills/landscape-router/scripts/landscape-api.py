@@ -187,7 +187,13 @@ def request_body(spec, operation, args):
     else:
         body = sys.stdin.buffer.read() if file == "-" else Path(file).read_bytes()
     if args.raw is None:
-        json.loads(body.decode("utf-8"))
+        def reject_constant(_value):
+            raise ValueError("JSON 格式无效")
+
+        try:
+            json.loads(body.decode("utf-8"), parse_constant=reject_constant)
+        except UnicodeDecodeError:
+            raise ValueError("JSON 格式无效") from None
     return body, content_type
 
 
