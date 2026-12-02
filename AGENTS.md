@@ -1,13 +1,17 @@
 # AGENTS.md
 
-This is the development repository for the landscape-router skill.
+Landscape Router Skill 帮助 Agent 把用户的问题对应到 Landscape 的实际配置和运行状态，完成查询、排障、配置调整和验证。主要服务已部署 Landscape 的用户，也支持开发者查实例 API 和定位对应版本的源码。
 
-## Development Constraints
+## 修改 Skill
 
-- Keep `skills/landscape-router/` independently installable. Use the instance OpenAPI, release artifacts, project documentation, and matching source revisions to verify Landscape behavior.
-- Keep the Python and Node.js CLI behavior aligned and run the offline suite before opening a PR. See the [maintenance guide](README.md#维护和验收).
-- Teach relationships and evidence that agents can apply across scenarios. Keep evaluation prompts and mock state in `tests/`. See [Agent benchmark maintenance](tests/agent-e2e.md).
+- 讲清产品功能之间的关系、做判断需要的证据和改动后如何验收。常用内容放在 `SKILL.md`，特定场景的细节从相关位置链接到参考文档。
+- 用实例 OpenAPI 和运行状态确认可用能力，按对应发布版、文档或源码核对行为。涉及开发中的行为时，核对 Landscape 远端 `main` 和 `dev` 的相关提交。记录验证所用的版本或提交。
+- Benchmark 可以暴露指导中的缺口。补充内容时，先判断它能帮助用户处理哪一类问题，再换一种问法或配置检验是否适用。题目特有的设定、模拟数据和判分依据留在 `tests/`。
 
-## Commit Message
+## 开发与验收
 
-- Commit messages must be written in English.
+- 保持 `skills/landscape-router/` 可独立安装，运行时要读取的文档和脚本随包发布。Python 和 Node.js CLI 各自用标准库独立运行，对相同输入保持请求、响应与错误行为一致。各类改动的入口见 [维护和验收](README.md#维护和验收)。
+- 开 PR 前跑 [离线验收](README.md#提交前怎么验证)。修改 Skill 的工作方式或评估启动流程时，用 [Docker 对照](tests/agent-e2e.md#用-docker-跑对照) 确认 Kuku 和 Pi 都加载了待测的 Skill。
+- 评估先看 Agent 是否完成任务、结论是否有证据，再看 Agent 用了多少步。
+- 现网验收只读。配置写入和首次部署在隔离环境验证。
+- Git 提交信息使用英文。
