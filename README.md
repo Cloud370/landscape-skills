@@ -21,7 +21,7 @@
 
 | 改动 | 入口 | 验证重点 |
 | --- | --- | --- |
-| 补充给 Agent 的产品知识 | [SKILL.md](skills/landscape-router/SKILL.md) · [日常管理与排障](skills/landscape-router/guides/management.md) | `SKILL.md` 负责发现和判断下一步。用户叫法、功能关系、日常配置和排障在同一份指南。用实际界面、实例 API 或匹配源码确认，再用不同类型的问题验证。 |
+| 补充给 Agent 的产品知识 | [SKILL.md](skills/landscape-router/SKILL.md) | `SKILL.md` 同时提供用户叫法、功能关系、日常配置和排障。连接与 API 细节、首次部署各有按需文档。用实际界面、实例 API 或匹配源码确认，再用不同类型的问题验证。 |
 | 修改 CLI | [Python](skills/landscape-router/scripts/landscape-api.py)、[Node.js](skills/landscape-router/scripts/landscape-api.mjs)、[API 说明](skills/landscape-router/api/api.md) | 两个入口独立运行。一起核对请求、响应、退出状态、错误和凭据行为。只用各自的标准库。 |
 | 新增或维护 benchmark | [题目与运行说明](tests/agent-e2e.md)、[运行器](tests/bench.py)、[模拟路由器](tests/mock_router.py) | Markdown 保存用户问题和判分依据。模拟响应以题目对应的发布版接口为准。用同一 harness 的两组评估 Skill，再用两个 harness 对照。 |
 

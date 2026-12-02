@@ -36,7 +36,7 @@ python3 scripts/landscape-api.py call get_lan_devices
 
 - `inspect lan|dns|wan` 按主题读取状态，每项结果标注来源操作。`inspect lan` 列出设备、观测地址和在线状态，`--match TEXT` 可按名称、MAC 或接口筛选，完整的 IPv4 或 IPv6 地址会精确匹配。`inspect wan` 返回接入方式、会话、默认出口以及实例提供的链路健康状态，用 WAN Link 的 `id` 对照状态的 UUID 和路由的 `owner.Link`。返回 `unavailable` 时，规范没有唯一的对应 GET 接口。返回 `error` 时按状态码、认证或数据格式排查。
 - `info` 输出规范报告的版本、OpenAPI 版本和操作数。`spec` 输出完整规范。需要多次查接口或字段时，下载一次实例规范，后续用 `--spec FILE` 读取同一份 OpenAPI JSON 或文档 HTML。
-- `search [词 ...]` 按操作名、模块标签、路径和说明查找。先从 [常见说法和功能关系](../guides/management.md#常见说法和功能关系) 把用户的说法映射到模块或术语。同一任务涉及多个模块时，一次传入几个关键词。带空格的词组用引号包起来。批量搜索只读一次规范，在 `results` 中按词返回 `query` 和 `operations`。单词搜索继续返回顶层 `operations`，省略搜索词时列出可用操作。结果带有规范报告的版本。
+- `search [词 ...]` 按操作名、模块标签、路径和说明查找。先从 [常见说法和功能关系](../SKILL.md#常见说法和功能关系) 把用户的说法映射到模块或术语。同一任务涉及多个模块时，一次传入几个关键词。带空格的词组用引号包起来。批量搜索只读一次规范，在 `results` 中按词返回 `query` 和 `operations`。单词搜索继续返回顶层 `operations`，省略搜索词时列出可用操作。结果带有规范报告的版本。
 - `describe OPERATION_ID` 输出方法、路径、参数、请求和响应声明以及相关的本地 `$ref`。组装请求时用 `--request-only` 只看参数、请求体和引用，输出更短。版本决定必填字段与枚举的实际值。
 - `call OPERATION_ID` 支持重复的 `--path KEY=VALUE` 和 `--query KEY=VALUE`。非敏感 JSON 可直接通过 `--json` 传入一个参数，例如 `--json '{"src_ipv4":"192.0.2.10"}'`。已有文件用 `--body FILE`，管道用 `--body -`。可用 `--raw FILE --content-type TYPE` 发送已经编码的请求体。文件上传也可按规范用 curl `-F`，由 curl 生成 multipart 边界。
 - `call` 通常输出成功响应的原始内容，包括常见的 `{"data": ...}` 外层。登录、导出配置，以及返回完整 WAN Link、Wi-Fi、证书、证书账号或 DNS 服务商配置的操作要求 `--output FILE`，在本机新建只有当前用户可读写的文件。查服务状态可用 `inspect wan` 或按实例规范找对应的状态接口。HTTP 非 2xx 时以非零状态退出，在标准错误显示状态码和服务端提供的 `error_id`。对 HTTP 2xx 结合响应内容和回读判断操作是否完成。
