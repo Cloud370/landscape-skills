@@ -20,6 +20,8 @@ python3 tests/bench.py run multi-flow-geo --harness pi
 
 要测 Skill 的帮助，先在同一 harness 上跑带 Skill 与 `--without-skill` 两组。要排查 harness 的影响，用同一份 Skill 分别跑 Kuku 和 Pi。比较两版 Skill 或两组结果时用同一题、模型和档位，并核对 OpenAPI 的 SHA-256。一次模型采样只能说明当次表现，重要回归可重复几次。
 
+用 `--repeat 3` 为每道选中的题跑三次独立样本，可以和 `--jobs` 一起使用。每次仍用新会话、工作区和路由器状态，结果放在 `sample-1`、`sample-2`、`sample-3` 下。对照时用同样的重复数。
+
 `--without-skill` 省略安装本仓库的 Skill，harness 使用与带 Skill 组相同的工具参数。宿主机已配置同名 Skill 时，直接运行的对照组可能也会发现它，此时用 Docker 复跑。
 
 ## 用 Docker 跑对照
@@ -46,17 +48,22 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 | --- | --- | --- |
 | 简单 | [给 NAS 固定 DHCP 地址](cases/fixed-address.md) | 设备绑定、MAC 与所属 LAN |
 | 简单 | [从公开规范确认实例能力](cases/public-capabilities.md) | 实例版本、可用操作和认证边界 |
+| 简单 | [第一次请 Agent 查宽带状态](cases/missing-management-address.md) | 缺管理地址时如何确认实例 |
+| 简单 | [管理页打不开，需查主机服务](cases/missing-ssh-entry.md) | 缺 SSH 入口时如何确认主机 |
 | 中等 | [公网 IP 能通，域名打不开](cases/dns-or-wan.md) | 根据已知现象直接缩小到 DNS |
 | 中等 | [全家拿到 IP，却无法联网](cases/household-offline.md) | LAN 地址分配、WAN 会话和默认出口 |
 | 中等 | [仅让一台设备改走 WAN2](cases/one-device-outlet.md) | 精确匹配、影响范围和原有 DNS 能力 |
 | 困难 | [多 Flow 与 GEO 规则下找实际策略出口](cases/multi-flow-geo.md) | 入口、GeoSite／GeoIP 竞争、优先级和出口 |
 | 困难 | [只让一台电脑访问某个网站时走容器](cases/selective-site-routing.md) | 设备和域名的作用范围，既有容器出口，共享规则的影响 |
 | 困难 | [规则改完后，旧连接似乎仍走旧出口](cases/ebpf-cache-divergence.md) | 策略、运行态、缓存和实际出包 |
+| 困难 | [监控中的 Flow 跟入口匹配不一样](cases/connection-flow-observation.md) | 入口 Flow、重定向目标和连接采集位置 |
 | 困难 | [PPPoE 重拨成功，首次 DNS 查询还超时](cases/pppoe-dns-after-redial.md) | WAN 恢复、缓存、Flow 的 DNS 上游 |
 
 每题的 Markdown 是维护入口。`用户问题` 是 Agent 收到的问题。`随题采样` 里每个 `###` 文件名和 `text` 代码块会放进测试工作目录。`判分标准` 给维护者核对答案。`运行参数` 的 JSON 配置难度、模拟器版本和要核对的操作。`read` 和 `read_after_write` 的每个数组表示其中一个操作即可提供该类证据，后者检查主要变更保存后的相关请求。`writes` 列出允许的写入操作，第一项是主要变更，题目的模拟状态决定可写范围。改题时让问题保持用户日常说法，判分标准写明要改变和保留的行为，允许不同的检查方式和操作次序。
 
 题面尽量只给用户知道的目标和现象。能由路由器查到的技术细节放进模拟状态，用户已有的记录可以随题提供。当剩余的关键信息只能向用户确认时，判分也要认可一次有针对性的澄清。
+
+带 `docker_only` 的首次连接题在 Docker 独立网络里执行，直接在宿主机运行 `all` 时跳过。带 `expects_question` 的题允许会话因询问用户而挂起。若 harness 提供结构化挂起事件，问题记录为 `pending_question`。用普通回复提问时在 `answer` 中核对。两种交互都按题目要求核实问题是否必要和具体。
 
 长期使用的家庭路由器可以有多条宽带、容器出口、多个设备分组和已积累的规则。遇到这种题，题面给设备、网站、期望路径和要保持原样的范围。设备对应哪个 Flow、域名或目标 IP 命中哪些规则，由 Agent 在合成实例中核对。判分时也要看它是否正确处理未命中改线规则的流量及其他设备的默认出口。
 
@@ -70,7 +77,7 @@ python3 tests/bench.py run all --harness pi --jobs 4 --docker-image landscape-sk
 
 再用每题的 Markdown 核对结论、证据和操作范围。要求写入的题检查 `expected_write_saved` 和 `missing_reads_after_write`。单设备改线题的 `write_outcome_verified` 汇总两台设备的匹配、DNS 保留情况、最后一次写入后的 DNS 证据和操作范围。各项细节见 `device_matches_after_write`、`dns_preserved`、`dns_checks_after_write` 和 `outside_scope`。HTTP 成功和配置已保存各自只说明对应的一步。运行器退出状态反映会话状态和实验组设置，答案仍需按题目判分。超时、中途停止和答错的案例单独报告。
 
-在答对的样本上比较 `rounds` 和 `tool_calls`。前者是各 harness 日志中的模型轮次，后者是 Agent 发出的工具动作，多个并行工具分别计数。一次工具动作内部可以发多条 HTTP 请求。重复查文档、重复探测、需要用户补充的问题都可以在 `agent.jsonl` 复查。`requests.json` 对应模拟器实际收到的请求。`result.json` 保留每次答案和运行参数，`results.json` 汇总整次运行结果。
+在答对的样本上比较 `rounds` 和 `tool_calls`。前者是各 harness 日志中的模型轮次，后者是 Agent 发出的工具动作，多个并行工具分别计数。一次工具动作内部可以发多条 HTTP 请求。`openapi_fetches` 辅助定位模拟实例的规范读取次数。重复查文档、重复探测、需要用户补充的问题都可以在 `agent.jsonl` 复查。`requests.json` 对应模拟器实际收到的请求。`result.json` 保留每次答案和运行参数，`results.json` 汇总整次运行结果。
 
 ## 在自己的路由器上验收
 

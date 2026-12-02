@@ -8,7 +8,7 @@ from http.client import HTTPConnection, HTTPResponse
 from http.server import ThreadingHTTPServer
 from threading import Thread
 
-from bench import CASES, check_actions, missing_operations, skill_in_request
+from bench import CASES, check_actions, measure, missing_operations, skill_in_request, valid_session
 from docker_loopback import forward_ports
 from mock_router import MEDIA_DOMAIN, MEDIA_IP, PC, TOKEN, TV, WAN, make_router
 
@@ -66,6 +66,16 @@ class SkillDiscovery(unittest.TestCase):
             with self.subTest(role=role, content=content):
                 self.assertIs(skill_in_request({"messages": [{"role": role, "content": content}]}), expected)
 
+    def test_pending_question_is_distinct_from_a_completed_answer(self):
+        event = {"type": "session", "event": "waiting", "status": "waiting", "question": {"text": "管理地址是什么？"}}
+        report = {**measure("kuku", json.dumps(event)), "exit_code": 3, "timeout": False,
+                  "skill": True, "skill_in_first_request": True}
+        self.assertFalse(report["completed"])
+        self.assertEqual(report["pending_question"], "管理地址是什么？")
+        self.assertTrue(valid_session(report, CASES["missing-management-address"]))
+        self.assertFalse(valid_session(report, CASES["fixed-address"]))
+        self.assertFalse(valid_session({**report, "timeout": True}, CASES["missing-management-address"]))
+
 
 class DockerLoopback(unittest.TestCase):
     def test_socket_forwards_request_to_selected_port(self):
@@ -85,10 +95,10 @@ class DockerLoopback(unittest.TestCase):
 class RouterFixture(unittest.TestCase):
     def test_readback_counts_only_after_successful_write(self):
         case = CASES["one-device-outlet"]
-        readback = {"method": "GET", "operation": "get_flow_rules", "status": 200}
-        trace = {"method": "POST", "operation": "trace_flow_match", "status": 200,
+        readback = {"method": "GET", "path": "/flow", "operation": "get_flow_rules", "status": 200}
+        trace = {"method": "POST", "path": "/trace", "operation": "trace_flow_match", "status": 200,
                  "trace": {"src_ipv4": PC["ip"]}}
-        write = {"method": "POST", "operation": "add_flow_rule", "status": 200}
+        write = {"method": "POST", "path": "/flow", "operation": "add_flow_rule", "status": 200}
         state = {"flow": {"flow_id": 1, "flow_match_rules": [{"mode": {"t": "mac", "mac_addr": PC["mac"]}}]}}
         before = check_actions(case, [readback, trace, write], state)
         self.assertEqual(len(before["missing_reads_after_write"]), 2)

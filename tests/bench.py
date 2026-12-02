@@ -69,15 +69,17 @@ def measure(harness, output):
     counts = Counter(item.get("type") for item in entries)
     if harness == "kuku":
         final = next((item for item in reversed(entries) if item.get("type") == "session"
-                      and item.get("event") == "completed"), {})
+                      and item.get("event") in ("completed", "waiting")), {})
+        question = final.get("question") if final.get("status") == "waiting" else None
         return {"rounds": counts["model_output_usage"], "tool_calls": counts["tool_call"],
-                "completed": final.get("status") == "completed", "answer": final.get("response", "")}
+                "completed": final.get("status") == "completed", "answer": final.get("response", ""),
+                "pending_question": question.get("text") if isinstance(question, dict) else None}
     assistant = [item["message"] for item in entries if item.get("type") == "message_end"
                  and item.get("message", {}).get("role") == "assistant"]
     last = assistant[-1] if assistant else {}
     text = "".join(item.get("text", "") for item in last.get("content", []) if item.get("type") == "text")
     return {"rounds": counts["turn_start"], "tool_calls": counts["tool_execution_start"],
-            "completed": last.get("stopReason") == "stop", "answer": text}
+            "completed": last.get("stopReason") == "stop", "answer": text, "pending_question": None}
 
 
 def missing_operations(required, requests):
@@ -143,6 +145,7 @@ def check_actions(case, requests, state):
             "dns_preserved": dns_preserved, "dns_checks_after_write": dns_checks,
             "write_outcome_verified": write_verified,
             "outside_scope": outside, "first_read": first_read,
+            "openapi_fetches": sum(request["method"] == "GET" and request["path"] == "/api/docs" for request in requests),
             "unsuccessful_requests": sum(request["status"] >= 400 for request in requests),
             "expected_write_saved": bool(flow) if writes else None}
 
@@ -322,14 +325,14 @@ def docker_command(image, command, *, scratch=None, env=None):
     return docker + ["--entrypoint", command[0], image, *command[1:]]
 
 
-def run(args, case_id, out, binary, agent_version, specs, limits, key):
+def run(args, case_id, out, binary, agent_version, specs, limits, key, sample):
     out.mkdir()
     observation = {}
     with tempfile.TemporaryDirectory(prefix="landscape-agent-") as scratch, model_relay(key, observation) as relay:
-        return run_case(args, case_id, out, Path(scratch), binary, agent_version, specs, limits, relay, observation)
+        return run_case(args, case_id, out, Path(scratch), binary, agent_version, specs, limits, relay, observation, sample)
 
 
-def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, relay, observation):
+def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, relay, observation, sample):
     case = CASES[case_id]
     workspace = scratch / "work"
     workspace.mkdir()
@@ -404,7 +407,7 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
             thread.join()
             server.server_close()
     report = {**measure(args.harness, (out / "agent.jsonl").read_text(encoding="utf-8", errors="replace")),
-              "case": case_id, "level": case["level"], "harness": args.harness, "harness_version": agent_version,
+              "case": case_id, "sample": sample, "level": case["level"], "harness": args.harness, "harness_version": agent_version,
               "model": MODEL, "effort": EFFORT, **limits, "started_at": started_at,
               "skill": not args.without_skill, "skill_in_first_request": observation.get("skill_in_first_request"),
               "exit_code": exit_code,
@@ -416,11 +419,11 @@ def run_case(args, case_id, out, scratch, binary, agent_version, specs, limits, 
               "rubric": case["expect"]}
     (out / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=2))
     (out / "result.json").write_text(json.dumps(report, ensure_ascii=False, indent=2))
-    print(json.dumps({key: report[key] for key in ("case", "harness", "skill", "skill_in_first_request",
-                                                 "rounds", "tool_calls", "completed", "timeout",
+    print(json.dumps({key: report[key] for key in ("case", "sample", "harness", "skill", "skill_in_first_request",
+                                                 "rounds", "tool_calls", "completed", "pending_question", "timeout",
                                                  "missing_reads", "missing_reads_after_write", "device_matches_after_write", "outside_scope",
                                                  "expected_write_saved", "dns_preserved", "dns_checks_after_write",
-                                                 "write_outcome_verified")},
+                                                 "write_outcome_verified", "openapi_fetches")},
                      ensure_ascii=False), flush=True)
     return report
 
@@ -432,6 +435,13 @@ def hash_skill(path):
             digest.update(str(file.relative_to(path)).encode())
             digest.update(b"\0" + hashlib.sha256(file.read_bytes()).digest())
     return digest.hexdigest()
+
+
+def valid_session(report, case):
+    if report["timeout"] or report["skill_in_first_request"] != report["skill"]:
+        return False
+    return ((report["exit_code"] == 0 and report["completed"])
+            or (bool(case.get("expects_question")) and report["exit_code"] == 3 and bool(report["pending_question"])))
 
 
 def main():
@@ -447,6 +457,7 @@ def main():
     execute.add_argument("--max-output-tokens", type=int, help="Optional cap, defaults to the provider's model limit")
     execute.add_argument("--timeout", type=float, default=300, help="Timeout per case in seconds")
     execute.add_argument("--jobs", type=int, default=1, help="Number of cases to run concurrently")
+    execute.add_argument("--repeat", type=int, default=1, help="Independent samples of each selected case")
     execute.add_argument("--docker-image", help="Run each Agent in this local Linux Docker image")
     execute.add_argument("--out", type=Path, help="Existing directory to store the run")
     args = parser.parse_args()
@@ -454,8 +465,14 @@ def main():
     if args.action == "list":
         for case_id in ordered:
             case = CASES[case_id]
-            print(case["level"], case_id, case.get("version", "offline"), case["title"])
+            environment = "docker" if case.get("docker_only") else case.get("version", "offline")
+            print(case["level"], case_id, environment, case["title"])
         return
+    selected = ordered if args.case == "all" else [args.case]
+    if not args.docker_image:
+        if args.case != "all" and CASES[args.case].get("docker_only"):
+            execute.error("此用例需要 --docker-image 隔离网络")
+        selected = [item for item in selected if not CASES[item].get("docker_only")]
     key = os.environ.pop("DEEPSEEK_API_KEY", None)
     if not key:
         execute.error("请在环境中设置 DEEPSEEK_API_KEY")
@@ -463,8 +480,9 @@ def main():
         execute.error("--timeout 必须大于 0")
     if args.jobs < 1:
         execute.error("--jobs 必须大于 0")
+    if args.repeat < 1:
+        execute.error("--repeat 必须大于 0")
     binary = args.binary or args.harness
-    selected = ordered if args.case == "all" else [args.case]
     try:
         if args.docker_image:
             args.docker_image = subprocess.check_output(
@@ -485,18 +503,22 @@ def main():
     root = Path(tempfile.mkdtemp(prefix=f"landscape-bench-{args.harness}-", dir=args.out)).resolve()
     print(root, flush=True)
 
-    workers = min(args.jobs, len(selected))
-    def run_selected(item):
-        return run(args, item, root / item, binary, agent_version, specs, limits, key)
+    jobs = [(item, sample) for sample in range(1, args.repeat + 1) for item in selected]
+    workers = min(args.jobs, len(jobs))
+
+    def run_selected(job):
+        item, sample = job
+        parent = root if args.repeat == 1 else root / f"sample-{sample}"
+        parent.mkdir(exist_ok=True)
+        return run(args, item, parent / item, binary, agent_version, specs, limits, key, sample)
 
     if workers == 1:
-        reports = [run_selected(item) for item in selected]
+        reports = [run_selected(job) for job in jobs]
     else:
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            reports = list(pool.map(run_selected, selected))
+            reports = list(pool.map(run_selected, jobs))
     (root / "results.json").write_text(json.dumps(reports, ensure_ascii=False, indent=2), encoding="utf-8")
-    if any(report["exit_code"] != 0 or not report["completed"]
-           or report["skill_in_first_request"] != report["skill"] for report in reports):
+    if any(not valid_session(report, CASES[report["case"]]) for report in reports):
         raise SystemExit(1)
 
 
