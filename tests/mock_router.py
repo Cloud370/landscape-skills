@@ -40,10 +40,10 @@ def dns_policy(flow_id, ident, upstream_id):
             "filter": "unfilter", "upstream_id": upstream_id, "mark": flow_mark(), "source": []}
 
 
-def connection_sample(device, destination, flow_id, started):
+def connection_sample(device, destination, flow_id, ifindex, started):
     return {"key": {"create_time": str(started), "cpu_id": 0}, "src_ip": device["ip"], "dst_ip": destination,
             "src_port": 51820 + flow_id, "dst_port": 443, "l4_proto": 6, "l3_proto": 0,
-            "flow_id": flow_id, "trace_id": 0, "gress": 0, "ifindex": 17, "create_time_ms": started,
+            "flow_id": flow_id, "trace_id": 0, "gress": 1, "ifindex": ifindex, "create_time_ms": started,
             "ingress_bps": 6800, "egress_bps": 1320, "ingress_pps": 8, "egress_pps": 5,
             "last_report_time": started + 2000, "status": "active"}
 
@@ -321,8 +321,12 @@ def make_router(spec, scenario, *, dns_priority=400, ip_priority=200):
             values["get_dns_service_status"] = {"phase": "running", "total_flows": len(statuses), "running_flows": len(statuses),
                                                 "starting_flows": 0, "idle_flows": 0, "failed_flows": 0}
         if flows:
-            values["get_connects_info"] = [connection_sample(PC, MEDIA_IP, 7, started),
-                                           connection_sample(TV, "192.0.2.55", 0, started - 350)]
+            entry_flow = trace({"src_mac": PC["mac"], "src_ipv4": PC["ip"]})["effective_flow_id_v4"]
+            media_flow = verdict(entry_flow, MEDIA_IP)["expected_cache_mark"] & 0xff
+            target = next(item for item in flows if item["flow_id"] == media_flow)["flow_targets"][0]["target"]
+            ifindex_by_link = {route["owner"]["Link"]: route["info"]["ifindex"] for route in wan_routes}
+            values["get_connects_info"] = [connection_sample(PC, MEDIA_IP, media_flow, ifindex_by_link[target["link_id"]], started),
+                                           connection_sample(TV, "192.0.2.55", 0, ifindex_by_link[WAN["wan1"]], started - 350)]
             geo_ip = {"key": {"name": "geoip", "key": "local-cdn"},
                       "values": [{"ip": str(MEDIA_NETWORK.network_address), "prefix": MEDIA_NETWORK.prefixlen}]}
             geo_site = {"key": {"name": "geosite", "key": "media"},

@@ -34,8 +34,8 @@ WRITE_SPEC = {"info": {"version": "0.28.3"}, "paths": {
 
 
 @contextmanager
-def serve_fixture(spec, scenario):
-    router, requests, state = make_router(spec, scenario)
+def serve_fixture(spec, scenario, **options):
+    router, requests, state = make_router(spec, scenario, **options)
     with ThreadingHTTPServer(("127.0.0.1", 0), router) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -270,6 +270,19 @@ class RouterFixture(unittest.TestCase):
                 status, response = request(port, "GET", query + "&record_type=" + record_type)
                 self.assertEqual(status, 200)
                 self.assertEqual(response["data"]["records"], [])
+
+    def test_connection_samples_record_the_winning_policy_and_nat_interface(self):
+        spec = {"info": {"version": "0.26.3"}, "paths": {
+            "/connections": {"get": {"operationId": "get_connects_info"}},
+            "/routes": {"get": {"operationId": "get_routing_status"}},
+        }}
+        for dns_priority, flow_id, wan in ((400, 9, "wan1"), (100, 12, "wan2")):
+            with self.subTest(dns_priority=dns_priority), serve_fixture(spec, "multi-flow-geo", dns_priority=dns_priority) as (port, _, _):
+                routes = request(port, "GET", "/routes")[1]["data"]["ipv4_wan"]
+                wan_id = next(route["info"]["ifindex"] for route in routes if route["owner"]["Link"] == WAN[wan])
+                target, control = request(port, "GET", "/connections")[1]["data"]
+                self.assertEqual((target["flow_id"], target["ifindex"], target["gress"]), (flow_id, wan_id, 1))
+                self.assertEqual((control["src_ip"], control["flow_id"]), (TV["ip"], 0))
 
 
 if __name__ == "__main__":
